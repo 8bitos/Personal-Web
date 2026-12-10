@@ -27,13 +27,22 @@ window.IRONLOG_CATALOG = (() => {
     'Dumbbell',
     'Cable',
     'Machine',
+    'Extension Machine',
     'Smith Machine',
     'EZ Bar',
     'Kettlebell',
     'Trap Bar',
+    'Landmine',
+    'Roman Chair / GHD',
+    'Pull-Up / Dip Station',
+    'Weight Plate',
     'Bodyweight',
     'Resistance Band',
+    'TRX / Suspension',
+    'Medicine Ball',
+    'Swiss Ball / Ab Wheel',
     'Cardio Machine',
+    'Plyo / Conditioning',
     'Other'
   ];
 
@@ -460,8 +469,477 @@ window.IRONLOG_CATALOG = (() => {
     { id: 'ex-med-ball-slam', name: 'Medicine Ball Overhead Slam', muscle: 'Full Body', secondary: ['Lats', 'Abdominals', 'Shoulders'], equipment: 'Other', type: 'reps_only', freeDbId: 'Overhead_Slam' },
     { id: 'ex-farmer-walk', name: 'Dumbbell Farmers Walk', muscle: 'Full Body', secondary: ['Forearms', 'Traps', 'Abdominals'], equipment: 'Dumbbell', type: 'weight_reps', freeDbId: 'Farmers_Walk' },
     { id: 'ex-trap-farmer-walk', name: 'Trap Bar Farmers Walk', muscle: 'Full Body', secondary: ['Forearms', 'Traps', 'Quadriceps'], equipment: 'Trap Bar', type: 'weight_reps', freeDbId: 'Farmers_Walk' },
-    { id: 'ex-sled-push', name: 'Prowler Sled Push', muscle: 'Full Body', secondary: ['Quadriceps', 'Glutes', 'Calves', 'Cardio'], equipment: 'Other', type: 'weight_reps', freeDbId: 'Prowler_Sprint' }
+    { id: 'ex-sled-push', name: 'Prowler Sled Push', muscle: 'Full Body', secondary: ['Quadriceps', 'Glutes', 'Calves', 'Cardio'], equipment: 'Plyo / Conditioning', type: 'weight_reps', freeDbId: 'Prowler_Sprint' },
+
+    // =========================================================================
+    // 18. EXTENDED LIBRARY — CHEST, BACK, SHOULDERS, ARMS, LEGS, CORE, CARDIO
+    // =========================================================================
+    // Chest — Upper, Mid, Lower, Isolation
+    { id: 'ex-incline-cable-fly', name: 'Incline Bench Cable Fly', muscle: 'Chest', subMuscle: 'upper_chest', secondary: ['Shoulders'], equipment: 'Cable', type: 'weight_reps' },
+    { id: 'ex-mach-incline-press', name: 'Incline Chest Press Machine', muscle: 'Chest', subMuscle: 'upper_chest', secondary: ['Shoulders', 'Triceps'], equipment: 'Machine', type: 'weight_reps' },
+    { id: 'ex-landmine-chest-press', name: 'Kneeling / Standing Landmine Chest Press', muscle: 'Chest', subMuscle: 'upper_chest', secondary: ['Shoulders', 'Triceps'], equipment: 'Landmine', type: 'weight_reps' },
+    { id: 'ex-incline-hex-press', name: 'Incline Dumbbell Squeeze Press (Hex Press)', muscle: 'Chest', subMuscle: 'upper_chest', secondary: ['Triceps', 'Shoulders'], equipment: 'Dumbbell', type: 'weight_reps' },
+    { id: 'ex-rev-grip-bench', name: 'Reverse-Grip Barbell Bench Press', muscle: 'Chest', subMuscle: 'upper_chest', secondary: ['Triceps', 'Shoulders'], equipment: 'Barbell', type: 'weight_reps' },
+    { id: 'ex-incline-plate-press', name: 'Incline Plate Pinch Press (Svend)', muscle: 'Chest', subMuscle: 'upper_chest', secondary: ['Shoulders'], equipment: 'Weight Plate', type: 'weight_reps' },
+    { id: 'ex-larsen-press', name: 'Larsen Press (Feet-Up Barbell Bench)', muscle: 'Chest', subMuscle: 'mid_chest', secondary: ['Triceps', 'Shoulders'], equipment: 'Barbell', type: 'weight_reps' },
+    { id: 'ex-flat-cable-bench', name: 'Flat Bench Cable Chest Press', muscle: 'Chest', subMuscle: 'mid_chest', secondary: ['Triceps', 'Shoulders'], equipment: 'Cable', type: 'weight_reps' },
+    { id: 'ex-trx-chest-press', name: 'TRX Suspension Chest Press', muscle: 'Chest', subMuscle: 'mid_chest', secondary: ['Triceps', 'Shoulders', 'Abdominals'], equipment: 'TRX / Suspension', type: 'reps_only' },
+    { id: 'ex-trx-chest-fly', name: 'TRX Suspension Chest Fly', muscle: 'Chest', subMuscle: 'chest_isolation', secondary: ['Shoulders', 'Abdominals'], equipment: 'TRX / Suspension', type: 'reps_only' },
+    { id: 'ex-band-chest-press', name: 'Resistance Band Chest Press', muscle: 'Chest', subMuscle: 'mid_chest', secondary: ['Triceps', 'Shoulders'], equipment: 'Resistance Band', type: 'reps_only' },
+    { id: 'ex-band-chest-fly', name: 'Resistance Band Chest Fly', muscle: 'Chest', subMuscle: 'chest_isolation', secondary: ['Shoulders'], equipment: 'Resistance Band', type: 'reps_only' },
+    { id: 'ex-medball-chest-pass', name: 'Medicine Ball Explosive Chest Pass', muscle: 'Chest', subMuscle: 'mid_chest', secondary: ['Triceps', 'Shoulders'], equipment: 'Medicine Ball', type: 'weight_reps' },
+    { id: 'ex-mach-decline-press', name: 'Decline Chest Press Machine', muscle: 'Chest', subMuscle: 'lower_chest', secondary: ['Triceps'], equipment: 'Machine', type: 'weight_reps' },
+    { id: 'ex-decline-cable-press', name: 'Decline Bench Cable Press', muscle: 'Chest', subMuscle: 'lower_chest', secondary: ['Triceps'], equipment: 'Cable', type: 'weight_reps' },
+    { id: 'ex-straight-bar-dip', name: 'Straight Bar Dip', muscle: 'Chest', subMuscle: 'lower_chest', secondary: ['Triceps', 'Shoulders'], equipment: 'Pull-Up / Dip Station', type: 'weighted_bodyweight' },
+    { id: 'ex-single-pec-deck', name: 'Single-Arm Pec Deck Fly', muscle: 'Chest', subMuscle: 'chest_isolation', secondary: ['Shoulders'], equipment: 'Machine', type: 'weight_reps' },
+
+    // Back — Lats, Upper Back, Lower Back (Extension & Roman Chair), Traps
+    { id: 'ex-commando-pullup', name: 'Commando Pull Up', muscle: 'Lats', subMuscle: 'lats', secondary: ['Biceps', 'Upper Back', 'Forearms'], equipment: 'Pull-Up / Dip Station', type: 'reps_only' },
+    { id: 'ex-chest-to-bar-pullup', name: 'Chest-to-Bar Pull Up', muscle: 'Lats', subMuscle: 'lats', secondary: ['Upper Back', 'Biceps'], equipment: 'Pull-Up / Dip Station', type: 'reps_only' },
+    { id: 'ex-assisted-neutral-pullup', name: 'Assisted Neutral-Grip Pull Up', muscle: 'Lats', subMuscle: 'lats', secondary: ['Biceps', 'Upper Back'], equipment: 'Machine', type: 'assisted_bodyweight' },
+    { id: 'ex-single-mach-pulldown', name: 'Single-Arm Machine Lat Pulldown', muscle: 'Lats', subMuscle: 'lats', secondary: ['Biceps'], equipment: 'Machine', type: 'weight_reps' },
+    { id: 'ex-iliac-lat-pulldown', name: 'Iliac Single-Arm Cable Lat Pulldown', muscle: 'Lats', subMuscle: 'lats', secondary: ['Biceps'], equipment: 'Cable', type: 'weight_reps' },
+    { id: 'ex-kayak-cable-row', name: 'Cable Kayak Lat Row', muscle: 'Lats', subMuscle: 'lats', secondary: ['Abdominals', 'Upper Back'], equipment: 'Cable', type: 'weight_reps' },
+    { id: 'ex-band-lat-pulldown', name: 'Resistance Band Lat Pulldown', muscle: 'Lats', subMuscle: 'lats', secondary: ['Biceps'], equipment: 'Resistance Band', type: 'reps_only' },
+    { id: 'ex-cable-pullover', name: 'Lying / Standing Cable Lat Pullover', muscle: 'Lats', subMuscle: 'lats', secondary: ['Triceps', 'Chest'], equipment: 'Cable', type: 'weight_reps' },
+    { id: 'ex-trx-row', name: 'TRX Suspension Inverted Row', muscle: 'Upper Back', subMuscle: 'upper_back', secondary: ['Lats', 'Biceps', 'Forearms'], equipment: 'TRX / Suspension', type: 'reps_only' },
+    { id: 'ex-cable-high-row', name: 'High-to-Low Cable Rope Row', muscle: 'Upper Back', subMuscle: 'upper_back', secondary: ['Lats', 'Shoulders', 'Biceps'], equipment: 'Cable', type: 'weight_reps' },
+    { id: 'ex-mach-high-row', name: 'Seated High Row Machine', muscle: 'Upper Back', subMuscle: 'upper_back', secondary: ['Lats', 'Biceps'], equipment: 'Machine', type: 'weight_reps' },
+    { id: 'ex-kelso-shrug', name: 'Chest-Supported Kelso Shrug', muscle: 'Upper Back', subMuscle: 'upper_back', secondary: ['Traps'], equipment: 'Dumbbell', type: 'weight_reps' },
+    { id: 'ex-batwing-row', name: 'Dumbbell Batwing Row (Isometric Hold)', muscle: 'Upper Back', subMuscle: 'upper_back', secondary: ['Traps', 'Shoulders'], equipment: 'Dumbbell', type: 'weight_reps' },
+    { id: 'ex-kroc-row', name: 'Kroc Row (Heavy Single-Arm Dumbbell)', muscle: 'Upper Back', subMuscle: 'upper_back', secondary: ['Lats', 'Forearms', 'Traps'], equipment: 'Dumbbell', type: 'weight_reps' },
+    { id: 'ex-band-seated-row', name: 'Resistance Band Seated Row', muscle: 'Upper Back', subMuscle: 'upper_back', secondary: ['Lats', 'Biceps'], equipment: 'Resistance Band', type: 'reps_only' },
+    { id: 'ex-weighted-back-ext', name: 'Weighted 45° Back Extension (Roman Chair)', muscle: 'Lower Back', subMuscle: 'lower_back', secondary: ['Glutes', 'Hamstrings'], equipment: 'Roman Chair / GHD', type: 'weight_reps' },
+    { id: 'ex-single-leg-back-ext', name: 'Single-Leg Back Extension (Roman Chair)', muscle: 'Lower Back', subMuscle: 'lower_back', secondary: ['Glutes', 'Hamstrings'], equipment: 'Roman Chair / GHD', type: 'reps_only' },
+    { id: 'ex-iso-back-ext-hold', name: 'Roman Chair Back Extension Isometric Hold', muscle: 'Lower Back', subMuscle: 'lower_back', secondary: ['Glutes', 'Hamstrings'], equipment: 'Roman Chair / GHD', type: 'duration' },
+    { id: 'ex-plate-back-ext', name: 'Weight Plate 45° Hyperextension', muscle: 'Lower Back', subMuscle: 'lower_back', secondary: ['Glutes', 'Hamstrings'], equipment: 'Weight Plate', type: 'weight_reps' },
+    { id: 'ex-ghd-back-ext', name: 'GHD Back Extension', muscle: 'Lower Back', subMuscle: 'lower_back', secondary: ['Glutes', 'Hamstrings'], equipment: 'Roman Chair / GHD', type: 'reps_only' },
+    { id: 'ex-bird-dog', name: 'Bird Dog (Core & Lower Back Extension)', muscle: 'Lower Back', subMuscle: 'lower_back', secondary: ['Abdominals', 'Glutes'], equipment: 'Bodyweight', type: 'reps_only' },
+    { id: 'ex-kb-good-morning', name: 'Kettlebell Good Morning', muscle: 'Lower Back', subMuscle: 'lower_back', secondary: ['Hamstrings', 'Glutes'], equipment: 'Kettlebell', type: 'weight_reps' },
+    { id: 'ex-prone-y-raise', name: 'Prone Incline Y-Raise (Lower Traps)', muscle: 'Traps', subMuscle: 'traps', secondary: ['Shoulders', 'Upper Back'], equipment: 'Dumbbell', type: 'weight_reps' },
+    { id: 'ex-cable-y-raise', name: 'Cable Y-Raise (Lower Traps)', muscle: 'Traps', subMuscle: 'traps', secondary: ['Shoulders', 'Upper Back'], equipment: 'Cable', type: 'weight_reps' },
+    { id: 'ex-hex-power-shrug', name: 'Trap Bar Power Shrug', muscle: 'Traps', subMuscle: 'traps', secondary: ['Forearms', 'Upper Back'], equipment: 'Trap Bar', type: 'weight_reps' },
+    { id: 'ex-plate-shrug', name: 'Weight Plate Shrug', muscle: 'Traps', subMuscle: 'traps', secondary: ['Forearms'], equipment: 'Weight Plate', type: 'weight_reps' },
+
+    // Shoulders — Overhead, Front, Side, Rear
+    { id: 'ex-kb-ohp', name: 'Single-Arm Kettlebell Overhead Press', muscle: 'Shoulders', subMuscle: 'overhead_press', secondary: ['Triceps', 'Abdominals'], equipment: 'Kettlebell', type: 'weight_reps' },
+    { id: 'ex-double-kb-push-press', name: 'Double Kettlebell Push Press', muscle: 'Shoulders', subMuscle: 'overhead_press', secondary: ['Triceps', 'Quadriceps'], equipment: 'Kettlebell', type: 'weight_reps' },
+    { id: 'ex-viking-press', name: 'Landmine Viking Press', muscle: 'Shoulders', subMuscle: 'overhead_press', secondary: ['Triceps', 'Chest'], equipment: 'Landmine', type: 'weight_reps' },
+    { id: 'ex-bradford-press', name: 'Barbell Bradford Press', muscle: 'Shoulders', subMuscle: 'overhead_press', secondary: ['Triceps'], equipment: 'Barbell', type: 'weight_reps' },
+    { id: 'ex-cable-ohp', name: 'Cable Overhead Shoulder Press', muscle: 'Shoulders', subMuscle: 'overhead_press', secondary: ['Triceps'], equipment: 'Cable', type: 'weight_reps' },
+    { id: 'ex-band-ohp', name: 'Resistance Band Overhead Press', muscle: 'Shoulders', subMuscle: 'overhead_press', secondary: ['Triceps'], equipment: 'Resistance Band', type: 'reps_only' },
+    { id: 'ex-alt-front-raise', name: 'Alternating Dumbbell Front Raise', muscle: 'Shoulders', subMuscle: 'front_delt', secondary: ['Chest'], equipment: 'Dumbbell', type: 'weight_reps' },
+    { id: 'ex-incline-front-raise', name: 'Incline Bench Dumbbell Front Raise', muscle: 'Shoulders', subMuscle: 'front_delt', secondary: [], equipment: 'Dumbbell', type: 'weight_reps' },
+    { id: 'ex-single-cable-front-raise', name: 'Single-Arm Cable Front Raise', muscle: 'Shoulders', subMuscle: 'front_delt', secondary: [], equipment: 'Cable', type: 'weight_reps' },
+    { id: 'ex-leaning-lat-raise', name: 'Leaning Single-Arm Dumbbell Lateral Raise', muscle: 'Shoulders', subMuscle: 'side_delt', secondary: [], equipment: 'Dumbbell', type: 'weight_reps' },
+    { id: 'ex-incline-side-lat-raise', name: 'Side-Lying Incline Dumbbell Lateral Raise', muscle: 'Shoulders', subMuscle: 'side_delt', secondary: [], equipment: 'Dumbbell', type: 'weight_reps' },
+    { id: 'ex-egyptian-cable-lat', name: 'Egyptian Leaning Cable Lateral Raise', muscle: 'Shoulders', subMuscle: 'side_delt', secondary: [], equipment: 'Cable', type: 'weight_reps' },
+    { id: 'ex-band-lat-raise', name: 'Resistance Band Lateral Raise', muscle: 'Shoulders', subMuscle: 'side_delt', secondary: [], equipment: 'Resistance Band', type: 'reps_only' },
+    { id: 'ex-rear-delt-cable-row', name: 'High-Elbow Rear Delt Cable Row', muscle: 'Shoulders', subMuscle: 'rear_delt', secondary: ['Upper Back'], equipment: 'Cable', type: 'weight_reps' },
+    { id: 'ex-trx-rear-delt', name: 'TRX Rear Delt T-Fly', muscle: 'Shoulders', subMuscle: 'rear_delt', secondary: ['Upper Back'], equipment: 'TRX / Suspension', type: 'reps_only' },
+    { id: 'ex-band-face-pull', name: 'Resistance Band Face Pull', muscle: 'Shoulders', subMuscle: 'rear_delt', secondary: ['Upper Back'], equipment: 'Resistance Band', type: 'reps_only' },
+    { id: 'ex-db-rear-delt-row', name: 'Dumbbell Rear Delt Row', muscle: 'Shoulders', subMuscle: 'rear_delt', secondary: ['Upper Back'], equipment: 'Dumbbell', type: 'weight_reps' },
+
+    // Arms — Biceps, Triceps (including all Extension variations), Forearms
+    { id: 'ex-incline-hammer-curl', name: 'Incline Dumbbell Hammer Curl', muscle: 'Biceps', subMuscle: 'biceps', secondary: ['Forearms'], equipment: 'Dumbbell', type: 'weight_reps' },
+    { id: 'ex-preacher-hammer-curl', name: 'Preacher Dumbbell Hammer Curl', muscle: 'Biceps', subMuscle: 'biceps', secondary: ['Forearms'], equipment: 'Dumbbell', type: 'weight_reps' },
+    { id: 'ex-strict-wall-curl', name: 'Strict Wall Barbell Curl', muscle: 'Biceps', subMuscle: 'biceps', secondary: ['Forearms'], equipment: 'Barbell', type: 'weight_reps' },
+    { id: 'ex-21s-curl', name: '21s Barbell / EZ-Bar Bicep Curl', muscle: 'Biceps', subMuscle: 'biceps', secondary: ['Forearms'], equipment: 'EZ Bar', type: 'weight_reps' },
+    { id: 'ex-trx-bicep-curl', name: 'TRX Suspension Bicep Curl', muscle: 'Biceps', subMuscle: 'biceps', secondary: ['Forearms'], equipment: 'TRX / Suspension', type: 'reps_only' },
+    { id: 'ex-band-bicep-curl', name: 'Resistance Band Bicep Curl', muscle: 'Biceps', subMuscle: 'biceps', secondary: ['Forearms'], equipment: 'Resistance Band', type: 'reps_only' },
+    { id: 'ex-single-mach-curl', name: 'Single-Arm Machine Bicep Curl', muscle: 'Biceps', subMuscle: 'biceps', secondary: ['Forearms'], equipment: 'Machine', type: 'weight_reps' },
+    { id: 'ex-weighted-tricep-dip', name: 'Weighted Tricep Dip', muscle: 'Triceps', subMuscle: 'triceps', secondary: ['Chest', 'Shoulders'], equipment: 'Pull-Up / Dip Station', type: 'weighted_bodyweight' },
+    { id: 'ex-incline-skullcrusher', name: 'Incline EZ-Bar Tricep Extension (Skullcrusher)', muscle: 'Triceps', subMuscle: 'triceps', secondary: [], equipment: 'EZ Bar', type: 'weight_reps' },
+    { id: 'ex-cable-oh-bar-ext', name: 'Overhead Cable Tricep Extension (Straight Bar)', muscle: 'Triceps', subMuscle: 'triceps', secondary: [], equipment: 'Cable', type: 'weight_reps' },
+    { id: 'ex-katana-tricep-ext', name: 'Katana Dual-Cable Tricep Extension', muscle: 'Triceps', subMuscle: 'triceps', secondary: [], equipment: 'Cable', type: 'weight_reps' },
+    { id: 'ex-cross-cable-tricep-ext', name: 'Cross-Body Single-Arm Cable Tricep Extension', muscle: 'Triceps', subMuscle: 'triceps', secondary: [], equipment: 'Cable', type: 'weight_reps' },
+    { id: 'ex-lying-cable-tricep-ext', name: 'Lying Cable Tricep Extension', muscle: 'Triceps', subMuscle: 'triceps', secondary: [], equipment: 'Cable', type: 'weight_reps' },
+    { id: 'ex-mach-oh-tricep-ext', name: 'Overhead Machine Tricep Extension', muscle: 'Triceps', subMuscle: 'triceps', secondary: [], equipment: 'Extension Machine', type: 'weight_reps' },
+    { id: 'ex-band-tricep-pushdown', name: 'Resistance Band Tricep Pushdown', muscle: 'Triceps', subMuscle: 'triceps', secondary: [], equipment: 'Resistance Band', type: 'reps_only' },
+    { id: 'ex-band-oh-tricep-ext', name: 'Resistance Band Overhead Tricep Extension', muscle: 'Triceps', subMuscle: 'triceps', secondary: [], equipment: 'Resistance Band', type: 'reps_only' },
+    { id: 'ex-trx-tricep-ext', name: 'TRX Suspension Tricep Extension', muscle: 'Triceps', subMuscle: 'triceps', secondary: ['Abdominals'], equipment: 'TRX / Suspension', type: 'reps_only' },
+    { id: 'ex-bw-tricep-ext', name: 'Bodyweight Bar Tricep Extension', muscle: 'Triceps', subMuscle: 'triceps', secondary: ['Abdominals'], equipment: 'Bodyweight', type: 'reps_only' },
+    { id: 'ex-cable-wrist-curl', name: 'Cable Wrist Curl', muscle: 'Forearms', subMuscle: 'forearms', secondary: [], equipment: 'Cable', type: 'weight_reps' },
+    { id: 'ex-cable-rev-wrist-curl', name: 'Cable Reverse Wrist Curl (Wrist Extension)', muscle: 'Forearms', subMuscle: 'forearms', secondary: [], equipment: 'Cable', type: 'weight_reps' },
+    { id: 'ex-db-pronation', name: 'Dumbbell Forearm Pronation & Supination', muscle: 'Forearms', subMuscle: 'forearms', secondary: [], equipment: 'Dumbbell', type: 'weight_reps' },
+    { id: 'ex-db-finger-curl', name: 'Dumbbell Finger Curl', muscle: 'Forearms', subMuscle: 'forearms', secondary: [], equipment: 'Dumbbell', type: 'weight_reps' },
+    { id: 'ex-towel-hang', name: 'Towel Dead Hang / Grip Hold', muscle: 'Forearms', subMuscle: 'forearms', secondary: ['Lats'], equipment: 'Pull-Up / Dip Station', type: 'duration' },
+
+    // Legs — Quads (including Leg Extension variations), Hamstrings, Glutes (including Hip Extension), Calves, Adductors/Abductors
+    { id: 'ex-v-squat', name: 'V-Squat Machine', muscle: 'Quadriceps', subMuscle: 'quads', secondary: ['Glutes'], equipment: 'Machine', type: 'weight_reps' },
+    { id: 'ex-heel-elev-goblet', name: 'Heel-Elevated Goblet Squat', muscle: 'Quadriceps', subMuscle: 'quads', secondary: ['Glutes'], equipment: 'Dumbbell', type: 'weight_reps' },
+    { id: 'ex-smith-bulgarian', name: 'Smith Machine Bulgarian Split Squat', muscle: 'Quadriceps', subMuscle: 'quads', secondary: ['Glutes', 'Hamstrings'], equipment: 'Smith Machine', type: 'weight_reps' },
+    { id: 'ex-smith-front-squat', name: 'Smith Machine Front Squat', muscle: 'Quadriceps', subMuscle: 'quads', secondary: ['Glutes'], equipment: 'Smith Machine', type: 'weight_reps' },
+    { id: 'ex-cable-leg-ext', name: 'Seated Cable Leg Extension', muscle: 'Quadriceps', subMuscle: 'quads', secondary: [], equipment: 'Cable', type: 'weight_reps' },
+    { id: 'ex-band-leg-ext', name: 'Resistance Band Seated Leg Extension', muscle: 'Quadriceps', subMuscle: 'quads', secondary: [], equipment: 'Resistance Band', type: 'reps_only' },
+    { id: 'ex-iso-leg-ext-hold', name: 'Isometric Leg Extension Hold', muscle: 'Quadriceps', subMuscle: 'quads', secondary: [], equipment: 'Extension Machine', type: 'duration' },
+    { id: 'ex-kb-front-squat', name: 'Double Kettlebell Front Rack Squat', muscle: 'Quadriceps', subMuscle: 'quads', secondary: ['Glutes', 'Abdominals'], equipment: 'Kettlebell', type: 'weight_reps' },
+    { id: 'ex-landmine-hack-squat', name: 'Landmine Hack Squat', muscle: 'Quadriceps', subMuscle: 'quads', secondary: ['Glutes'], equipment: 'Landmine', type: 'weight_reps' },
+    { id: 'ex-trx-pistol-squat', name: 'TRX Assisted Pistol Squat', muscle: 'Quadriceps', subMuscle: 'quads', secondary: ['Glutes'], equipment: 'TRX / Suspension', type: 'reps_only' },
+    { id: 'ex-bb-single-rdl', name: 'Barbell Single-Leg Romanian Deadlift', muscle: 'Hamstrings', subMuscle: 'hamstrings', secondary: ['Glutes', 'Lower Back'], equipment: 'Barbell', type: 'weight_reps' },
+    { id: 'ex-kb-rdl', name: 'Kettlebell Romanian Deadlift', muscle: 'Hamstrings', subMuscle: 'hamstrings', secondary: ['Glutes', 'Lower Back'], equipment: 'Kettlebell', type: 'weight_reps' },
+    { id: 'ex-cable-rdl', name: 'Cable Romanian Deadlift', muscle: 'Hamstrings', subMuscle: 'hamstrings', secondary: ['Glutes'], equipment: 'Cable', type: 'weight_reps' },
+    { id: 'ex-bstance-rdl', name: 'B-Stance Dumbbell Romanian Deadlift', muscle: 'Hamstrings', subMuscle: 'hamstrings', secondary: ['Glutes'], equipment: 'Dumbbell', type: 'weight_reps' },
+    { id: 'ex-trx-ham-curl', name: 'TRX Suspension Hamstring Curl', muscle: 'Hamstrings', subMuscle: 'hamstrings', secondary: ['Glutes', 'Abdominals'], equipment: 'TRX / Suspension', type: 'reps_only' },
+    { id: 'ex-band-leg-curl', name: 'Resistance Band Seated Leg Curl', muscle: 'Hamstrings', subMuscle: 'hamstrings', secondary: [], equipment: 'Resistance Band', type: 'reps_only' },
+    { id: 'ex-slider-ham-curl', name: 'Bodyweight Floor Slider Hamstring Curl', muscle: 'Hamstrings', subMuscle: 'hamstrings', secondary: ['Glutes'], equipment: 'Bodyweight', type: 'reps_only' },
+    { id: 'ex-bstance-hip-thrust', name: 'B-Stance Barbell Hip Thrust', muscle: 'Glutes', subMuscle: 'glutes', secondary: ['Hamstrings'], equipment: 'Barbell', type: 'weight_reps' },
+    { id: 'ex-kas-glute-bridge', name: 'Kas Glute Bridge (Barbell)', muscle: 'Glutes', subMuscle: 'glutes', secondary: ['Hamstrings'], equipment: 'Barbell', type: 'weight_reps' },
+    { id: 'ex-glute-45-ext', name: '45° Glute-Focused Back Extension', muscle: 'Glutes', subMuscle: 'glutes', secondary: ['Hamstrings', 'Lower Back'], equipment: 'Roman Chair / GHD', type: 'weight_reps' },
+    { id: 'ex-mach-hip-ext', name: 'Standing Hip Extension Machine (Glute)', muscle: 'Glutes', subMuscle: 'glutes', secondary: ['Hamstrings'], equipment: 'Extension Machine', type: 'weight_reps' },
+    { id: 'ex-band-glute-bridge', name: 'Resistance Band Glute Bridge', muscle: 'Glutes', subMuscle: 'glutes', secondary: ['Abductors'], equipment: 'Resistance Band', type: 'reps_only' },
+    { id: 'ex-single-seated-calf', name: 'Single-Leg Seated Calf Raise', muscle: 'Calves', subMuscle: 'calves', secondary: [], equipment: 'Machine', type: 'weight_reps' },
+    { id: 'ex-smith-seated-calf', name: 'Smith Machine Seated Calf Raise', muscle: 'Calves', subMuscle: 'calves', secondary: [], equipment: 'Smith Machine', type: 'weight_reps' },
+    { id: 'ex-band-tibialis', name: 'Resistance Band Tibialis Dorsiflexion', muscle: 'Calves', subMuscle: 'calves', secondary: [], equipment: 'Resistance Band', type: 'reps_only' },
+    { id: 'ex-standing-hip-abd', name: 'Standing Hip Abduction Machine', muscle: 'Abductors', subMuscle: 'adductors_abductors', secondary: ['Glutes'], equipment: 'Machine', type: 'weight_reps' },
+    { id: 'ex-seated-band-abd', name: 'Seated Banded Hip Abduction', muscle: 'Abductors', subMuscle: 'adductors_abductors', secondary: ['Glutes'], equipment: 'Resistance Band', type: 'reps_only' },
+
+    // Core — Upper Abs, Lower Abs, Obliques, Stability
+    { id: 'ex-swiss-ball-crunch', name: 'Swiss Ball Abdominal Crunch', muscle: 'Abdominals', subMuscle: 'upper_abs', secondary: [], equipment: 'Swiss Ball / Ab Wheel', type: 'reps_only' },
+    { id: 'ex-ghd-situp', name: 'GHD Sit-Up', muscle: 'Abdominals', subMuscle: 'upper_abs', secondary: ['Quadriceps'], equipment: 'Roman Chair / GHD', type: 'reps_only' },
+    { id: 'ex-weighted-decline-situp', name: 'Weighted Decline Bench Sit-Up', muscle: 'Abdominals', subMuscle: 'upper_abs', secondary: [], equipment: 'Weight Plate', type: 'weight_reps' },
+    { id: 'ex-lying-toe-touches', name: 'Lying Vertical Toe Touches', muscle: 'Abdominals', subMuscle: 'upper_abs', secondary: [], equipment: 'Bodyweight', type: 'reps_only' },
+    { id: 'ex-hanging-wiper', name: 'Hanging Windshield Wiper', muscle: 'Abdominals', subMuscle: 'lower_abs', secondary: ['Forearms'], equipment: 'Pull-Up / Dip Station', type: 'reps_only' },
+    { id: 'ex-lying-wiper', name: 'Lying Floor Windshield Wiper', muscle: 'Abdominals', subMuscle: 'lower_abs', secondary: [], equipment: 'Bodyweight', type: 'reps_only' },
+    { id: 'ex-flutter-kicks', name: 'Flutter Kicks', muscle: 'Abdominals', subMuscle: 'lower_abs', secondary: [], equipment: 'Bodyweight', type: 'duration' },
+    { id: 'ex-scissor-kicks', name: 'Scissor Kicks', muscle: 'Abdominals', subMuscle: 'lower_abs', secondary: ['Adductors'], equipment: 'Bodyweight', type: 'duration' },
+    { id: 'ex-high-low-woodchop', name: 'High-to-Low Cable Woodchopper', muscle: 'Abdominals', subMuscle: 'obliques', secondary: ['Shoulders'], equipment: 'Cable', type: 'weight_reps' },
+    { id: 'ex-low-high-woodchop', name: 'Low-to-High Cable Woodchopper', muscle: 'Abdominals', subMuscle: 'obliques', secondary: ['Shoulders'], equipment: 'Cable', type: 'weight_reps' },
+    { id: 'ex-landmine-rotation', name: 'Landmine Standing Core Rotation', muscle: 'Abdominals', subMuscle: 'obliques', secondary: ['Shoulders'], equipment: 'Landmine', type: 'weight_reps' },
+    { id: 'ex-roman-side-bend', name: 'Roman Chair Side Bend (Oblique Extension)', muscle: 'Abdominals', subMuscle: 'obliques', secondary: ['Lower Back'], equipment: 'Roman Chair / GHD', type: 'reps_only' },
+    { id: 'ex-hanging-oblique-raise', name: 'Hanging Oblique Knee Raise', muscle: 'Abdominals', subMuscle: 'obliques', secondary: ['Forearms'], equipment: 'Pull-Up / Dip Station', type: 'reps_only' },
+    { id: 'ex-hollow-body-hold', name: 'Hollow Body Hold', muscle: 'Abdominals', subMuscle: 'core_stability', secondary: [], equipment: 'Bodyweight', type: 'duration' },
+    { id: 'ex-trx-body-saw', name: 'TRX Body Saw / Fallout', muscle: 'Abdominals', subMuscle: 'core_stability', secondary: ['Shoulders'], equipment: 'TRX / Suspension', type: 'reps_only' },
+    { id: 'ex-stir-the-pot', name: 'Swiss Ball Stir the Pot Plank', muscle: 'Abdominals', subMuscle: 'core_stability', secondary: ['Shoulders'], equipment: 'Swiss Ball / Ab Wheel', type: 'duration' },
+    { id: 'ex-bear-plank', name: 'Bear Crawl Plank Hold', muscle: 'Abdominals', subMuscle: 'core_stability', secondary: ['Quadriceps', 'Shoulders'], equipment: 'Bodyweight', type: 'duration' },
+
+    // Cardio — Cardio Machines
+    { id: 'ex-curved-treadmill', name: 'Curved Treadmill (Assault Runner)', muscle: 'Cardio', subMuscle: 'cardio_machine', secondary: ['Quadriceps', 'Hamstrings', 'Calves'], equipment: 'Cardio Machine', type: 'distance_duration' },
+    { id: 'ex-treadmill-sprint', name: 'Treadmill HIIT Sprint', muscle: 'Cardio', subMuscle: 'cardio_machine', secondary: ['Quadriceps', 'Hamstrings', 'Glutes'], equipment: 'Cardio Machine', type: 'duration' },
+    { id: 'ex-spin-bike', name: 'Spin Bike / Indoor Cycling', muscle: 'Cardio', subMuscle: 'cardio_machine', secondary: ['Quadriceps', 'Calves'], equipment: 'Cardio Machine', type: 'distance_duration' },
+    { id: 'ex-jacobs-ladder', name: "Jacob's Ladder Climber", muscle: 'Cardio', subMuscle: 'cardio_machine', secondary: ['Quadriceps', 'Shoulders', 'Lats'], equipment: 'Cardio Machine', type: 'duration' },
+    { id: 'ex-versaclimber', name: 'VersaClimber Machine', muscle: 'Cardio', subMuscle: 'cardio_machine', secondary: ['Quadriceps', 'Glutes', 'Shoulders'], equipment: 'Cardio Machine', type: 'duration' },
+    { id: 'ex-arc-trainer', name: 'Arc Trainer Cross Machine', muscle: 'Cardio', subMuscle: 'cardio_machine', secondary: ['Quadriceps', 'Glutes'], equipment: 'Cardio Machine', type: 'distance_duration' },
+    { id: 'ex-rowing-sprint', name: 'Rowing Machine 500m HIIT Sprint', muscle: 'Cardio', subMuscle: 'cardio_machine', secondary: ['Upper Back', 'Quadriceps', 'Lats'], equipment: 'Cardio Machine', type: 'distance_duration' },
+    { id: 'ex-stairmaster-hiit', name: 'StairMaster HIIT Interval', muscle: 'Cardio', subMuscle: 'cardio_machine', secondary: ['Glutes', 'Quadriceps', 'Calves'], equipment: 'Cardio Machine', type: 'duration' },
+
+    // Cardio — HIIT, Running, Swimming, Combat & Outdoor
+    { id: 'ex-tempo-run', name: 'Tempo Run (Threshold Pace)', muscle: 'Cardio', subMuscle: 'cardio_hiit', secondary: ['Quadriceps', 'Calves', 'Hamstrings'], equipment: 'Bodyweight', type: 'distance_duration' },
+    { id: 'ex-zone2-run', name: 'Zone 2 Easy Run / Long Distance', muscle: 'Cardio', subMuscle: 'cardio_hiit', secondary: ['Quadriceps', 'Calves'], equipment: 'Bodyweight', type: 'distance_duration' },
+    { id: 'ex-trail-run', name: 'Trail Running', muscle: 'Cardio', subMuscle: 'cardio_hiit', secondary: ['Quadriceps', 'Glutes', 'Calves'], equipment: 'Bodyweight', type: 'distance_duration' },
+    { id: 'ex-hill-sprint', name: 'Hill Sprints', muscle: 'Cardio', subMuscle: 'cardio_hiit', secondary: ['Glutes', 'Hamstrings', 'Calves'], equipment: 'Bodyweight', type: 'duration' },
+    { id: 'ex-shuttle-run', name: 'Shuttle Run (Suicides / Agility)', muscle: 'Cardio', subMuscle: 'cardio_hiit', secondary: ['Quadriceps', 'Calves'], equipment: 'Bodyweight', type: 'duration' },
+    { id: 'ex-outdoor-cycling', name: 'Outdoor Road / MTB Cycling', muscle: 'Cardio', subMuscle: 'cardio_hiit', secondary: ['Quadriceps', 'Glutes', 'Calves'], equipment: 'Other', type: 'distance_duration' },
+    { id: 'ex-swim-freestyle', name: 'Swimming (Freestyle)', muscle: 'Cardio', subMuscle: 'cardio_hiit', secondary: ['Lats', 'Shoulders', 'Abdominals'], equipment: 'Bodyweight', type: 'distance_duration' },
+    { id: 'ex-swim-breaststroke', name: 'Swimming (Breaststroke)', muscle: 'Cardio', subMuscle: 'cardio_hiit', secondary: ['Chest', 'Shoulders', 'Quadriceps'], equipment: 'Bodyweight', type: 'distance_duration' },
+    { id: 'ex-butt-kicks', name: 'Butt Kicks (Cardio Drill)', muscle: 'Cardio', subMuscle: 'cardio_hiit', secondary: ['Hamstrings', 'Calves'], equipment: 'Bodyweight', type: 'duration' },
+    { id: 'ex-skater-jumps', name: 'Lateral Skater Jumps', muscle: 'Cardio', subMuscle: 'cardio_hiit', secondary: ['Glutes', 'Quadriceps', 'Abductors'], equipment: 'Bodyweight', type: 'reps_only' },
+    { id: 'ex-tuck-jumps', name: 'Plyometric Tuck Jumps', muscle: 'Cardio', subMuscle: 'cardio_hiit', secondary: ['Quadriceps', 'Calves', 'Abdominals'], equipment: 'Bodyweight', type: 'reps_only' },
+    { id: 'ex-broad-jump', name: 'Standing Broad Jump', muscle: 'Cardio', subMuscle: 'cardio_hiit', secondary: ['Quadriceps', 'Glutes', 'Hamstrings'], equipment: 'Bodyweight', type: 'reps_only' },
+    { id: 'ex-shadow-boxing', name: 'Shadow Boxing Rounds', muscle: 'Cardio', subMuscle: 'cardio_hiit', secondary: ['Shoulders', 'Abdominals'], equipment: 'Bodyweight', type: 'duration' },
+    { id: 'ex-heavy-bag', name: 'Heavy Bag Boxing Rounds', muscle: 'Cardio', subMuscle: 'cardio_hiit', secondary: ['Shoulders', 'Chest', 'Abdominals'], equipment: 'Plyo / Conditioning', type: 'duration' },
+    { id: 'ex-kickboxing-bag', name: 'Kickboxing / Muay Thai Bag Rounds', muscle: 'Cardio', subMuscle: 'cardio_hiit', secondary: ['Shoulders', 'Quadriceps', 'Abdominals'], equipment: 'Plyo / Conditioning', type: 'duration' },
+    { id: 'ex-bear-crawl', name: 'Bear Crawl Conditioning', muscle: 'Cardio', subMuscle: 'cardio_hiit', secondary: ['Shoulders', 'Quadriceps', 'Abdominals'], equipment: 'Bodyweight', type: 'duration' },
+    { id: 'ex-inchworm', name: 'Inchworm Walkout', muscle: 'Cardio', subMuscle: 'cardio_hiit', secondary: ['Hamstrings', 'Shoulders', 'Abdominals'], equipment: 'Bodyweight', type: 'reps_only' },
+    { id: 'ex-sled-sprint', name: 'Sled Sprint (Speed Push)', muscle: 'Cardio', subMuscle: 'cardio_hiit', secondary: ['Quadriceps', 'Glutes', 'Calves'], equipment: 'Plyo / Conditioning', type: 'duration' },
+
+    // Full Body & Conditioning
+    { id: 'ex-turkish-getup', name: 'Kettlebell Turkish Get-Up', muscle: 'Full Body', subMuscle: 'full_body', secondary: ['Shoulders', 'Abdominals', 'Glutes'], equipment: 'Kettlebell', type: 'weight_reps' },
+    { id: 'ex-burpee-box-jump', name: 'Burpee Box Jump Over', muscle: 'Full Body', subMuscle: 'full_body', secondary: ['Quadriceps', 'Chest', 'Cardio'], equipment: 'Plyo / Conditioning', type: 'reps_only' },
+    { id: 'ex-man-maker', name: 'Dumbbell Man Maker', muscle: 'Full Body', subMuscle: 'full_body', secondary: ['Chest', 'Shoulders', 'Upper Back', 'Quadriceps'], equipment: 'Dumbbell', type: 'weight_reps' },
+    { id: 'ex-clean-and-jerk', name: 'Barbell Clean & Jerk', muscle: 'Full Body', subMuscle: 'full_body', secondary: ['Shoulders', 'Quadriceps', 'Glutes', 'Traps'], equipment: 'Barbell', type: 'weight_reps' },
+    { id: 'ex-sandbag-carry', name: 'Sandbag Bear Hug Carry', muscle: 'Full Body', subMuscle: 'full_body', secondary: ['Upper Back', 'Abdominals', 'Quadriceps'], equipment: 'Plyo / Conditioning', type: 'duration' },
+    { id: 'ex-suitcase-carry', name: 'Single-Arm Kettlebell Suitcase Carry', muscle: 'Full Body', subMuscle: 'full_body', secondary: ['Abdominals', 'Forearms', 'Traps'], equipment: 'Kettlebell', type: 'duration' },
+    { id: 'ex-overhead-carry', name: 'Kettlebell Overhead Waiter Carry', muscle: 'Full Body', subMuscle: 'full_body', secondary: ['Shoulders', 'Abdominals', 'Triceps'], equipment: 'Kettlebell', type: 'duration' },
+    { id: 'ex-sled-pull', name: 'Backward Sled Pull / Drag', muscle: 'Full Body', subMuscle: 'full_body', secondary: ['Quadriceps', 'Glutes', 'Upper Back'], equipment: 'Plyo / Conditioning', type: 'duration' },
+    { id: 'ex-rot-medball-slam', name: 'Rotational Medicine Ball Slam', muscle: 'Full Body', subMuscle: 'full_body', secondary: ['Abdominals', 'Lats', 'Shoulders'], equipment: 'Medicine Ball', type: 'reps_only' },
+    { id: 'ex-tire-flip', name: 'Heavy Tire Flip', muscle: 'Full Body', subMuscle: 'full_body', secondary: ['Hamstrings', 'Glutes', 'Lower Back', 'Shoulders'], equipment: 'Plyo / Conditioning', type: 'reps_only' },
+    { id: 'ex-trx-atomic-pushup', name: 'TRX Atomic Push Up (Chest + Core)', muscle: 'Full Body', subMuscle: 'full_body', secondary: ['Chest', 'Abdominals', 'Triceps'], equipment: 'TRX / Suspension', type: 'reps_only' }
   ];
 
-  return { MUSCLE_GROUPS, EQUIPMENT_LIST, EXERCISE_TYPES, EXERCISES };
+  // =========================================================================
+  // BODY GROUP -> SUB-MUSCLE HIERARCHY (2-Tier Taxonomy)
+  // =========================================================================
+  const BODY_GROUPS = [
+    {
+      id: 'Chest',
+      muscles: ['Chest'],
+      subs: ['upper_chest', 'mid_chest', 'lower_chest', 'chest_isolation']
+    },
+    {
+      id: 'Back',
+      muscles: ['Lats', 'Upper Back', 'Lower Back', 'Traps'],
+      subs: ['lats', 'upper_back', 'lower_back', 'traps']
+    },
+    {
+      id: 'Shoulders',
+      muscles: ['Shoulders'],
+      subs: ['overhead_press', 'front_delt', 'side_delt', 'rear_delt']
+    },
+    {
+      id: 'Arms',
+      muscles: ['Biceps', 'Triceps', 'Forearms'],
+      subs: ['biceps', 'triceps', 'forearms']
+    },
+    {
+      id: 'Legs',
+      muscles: ['Quadriceps', 'Hamstrings', 'Glutes', 'Calves', 'Adductors', 'Abductors'],
+      subs: ['quads', 'hamstrings', 'glutes', 'calves', 'adductors_abductors']
+    },
+    {
+      id: 'Core',
+      muscles: ['Abdominals'],
+      subs: ['upper_abs', 'lower_abs', 'obliques', 'core_stability']
+    },
+    {
+      id: 'Cardio',
+      muscles: ['Cardio', 'Full Body'],
+      subs: ['cardio_machine', 'cardio_hiit', 'full_body']
+    }
+  ];
+
+  const MUSCLE_TO_BODY_GROUP = {};
+  for (const grp of BODY_GROUPS) {
+    for (const m of grp.muscles) {
+      MUSCLE_TO_BODY_GROUP[m] = grp.id;
+    }
+  }
+
+  const SUB_TO_BODY_GROUP = { cardio_endurance: 'Cardio' };
+  for (const grp of BODY_GROUPS) {
+    for (const s of grp.subs) {
+      SUB_TO_BODY_GROUP[s] = grp.id;
+    }
+  }
+
+  // Upgrade specific legacy equipment tags on built-in exercises to dedicated equipment categories
+  const EQUIPMENT_UPGRADES = {
+    'ex-leg-ext': 'Extension Machine',
+    'ex-single-leg-ext': 'Extension Machine',
+    'ex-mach-back-ext': 'Extension Machine',
+    'ex-reverse-hyper': 'Extension Machine',
+    'ex-mach-tricep-ext': 'Extension Machine',
+    'ex-back-extension': 'Roman Chair / GHD',
+    'ex-ghr': 'Roman Chair / GHD',
+    'ex-landmine-row': 'Landmine',
+    'ex-meadows-row': 'Landmine',
+    'ex-landmine-press': 'Landmine',
+    'ex-svend-press': 'Weight Plate',
+    'ex-plate-front-raise': 'Weight Plate',
+    'ex-plate-pinch': 'Weight Plate',
+    'ex-wall-ball': 'Medicine Ball',
+    'ex-med-ball-slam': 'Medicine Ball',
+    'ex-ab-wheel': 'Swiss Ball / Ab Wheel',
+    'ex-ball-leg-curl': 'Swiss Ball / Ab Wheel',
+    'ex-jump-rope': 'Plyo / Conditioning',
+    'ex-double-unders': 'Plyo / Conditioning',
+    'ex-box-jump': 'Plyo / Conditioning',
+    'ex-battle-ropes': 'Plyo / Conditioning',
+    'ex-pullup': 'Pull-Up / Dip Station',
+    'ex-weighted-pullup': 'Pull-Up / Dip Station',
+    'ex-wide-pullup': 'Pull-Up / Dip Station',
+    'ex-neutral-pullup': 'Pull-Up / Dip Station',
+    'ex-chinup': 'Pull-Up / Dip Station',
+    'ex-weighted-chinup': 'Pull-Up / Dip Station',
+    'ex-scapular-pullup': 'Pull-Up / Dip Station',
+    'ex-chest-dip': 'Pull-Up / Dip Station',
+    'ex-tricep-dip': 'Pull-Up / Dip Station',
+    'ex-hanging-leg-raise': 'Pull-Up / Dip Station',
+    'ex-hanging-knee-raise': 'Pull-Up / Dip Station',
+    'ex-toes-to-bar': 'Pull-Up / Dip Station',
+    'ex-captains-chair-raise': 'Pull-Up / Dip Station',
+    'ex-dead-hang': 'Pull-Up / Dip Station'
+  };
+
+  const EXPLICIT_SUB_MUSCLE = {
+    // Chest — Upper
+    'ex-incline-bb-bench': 'upper_chest',
+    'ex-incline-db': 'upper_chest',
+    'ex-incline-db-fly': 'upper_chest',
+    'ex-low-cable-fly': 'upper_chest',
+    'ex-iso-incline-press': 'upper_chest',
+    'ex-smith-incline': 'upper_chest',
+    'ex-decline-pushup': 'upper_chest',
+    // Chest — Lower
+    'ex-decline-bb-bench': 'lower_chest',
+    'ex-decline-db-bench': 'lower_chest',
+    'ex-decline-db-fly': 'lower_chest',
+    'ex-high-cable-fly': 'lower_chest',
+    'ex-iso-decline-press': 'lower_chest',
+    'ex-smith-decline': 'lower_chest',
+    'ex-incline-pushup': 'lower_chest',
+    'ex-chest-dip': 'lower_chest',
+    'ex-assisted-chest-dip': 'lower_chest',
+    // Chest — Isolation / Fly
+    'ex-db-fly': 'chest_isolation',
+    'ex-around-the-world': 'chest_isolation',
+    'ex-cable-fly': 'chest_isolation',
+    'ex-seated-cable-fly': 'chest_isolation',
+    'ex-single-arm-cable-fly': 'chest_isolation',
+    'ex-pec-deck': 'chest_isolation',
+    'ex-svend-press': 'chest_isolation',
+    // Shoulders — Overhead / Compound
+    'ex-ohp': 'overhead_press',
+    'ex-seated-bb-ohp': 'overhead_press',
+    'ex-push-press': 'overhead_press',
+    'ex-behind-neck-press': 'overhead_press',
+    'ex-landmine-press': 'overhead_press',
+    'ex-z-press': 'overhead_press',
+    'ex-db-shoulder-press': 'overhead_press',
+    'ex-standing-db-ohp': 'overhead_press',
+    'ex-one-arm-db-ohp': 'overhead_press',
+    'ex-arnold-press': 'overhead_press',
+    'ex-mach-shoulder-press': 'overhead_press',
+    'ex-iso-shoulder-press': 'overhead_press',
+    'ex-smith-ohp': 'overhead_press',
+    'ex-handstand-pushup': 'overhead_press',
+    'ex-pike-pushup': 'overhead_press',
+    // Shoulders — Front Delt
+    'ex-front-raise': 'front_delt',
+    'ex-bb-front-raise': 'front_delt',
+    'ex-cable-front-raise': 'front_delt',
+    'ex-plate-front-raise': 'front_delt',
+    // Shoulders — Side Delt
+    'ex-lat-raise': 'side_delt',
+    'ex-seated-lat-raise': 'side_delt',
+    'ex-cable-lat-raise': 'side_delt',
+    'ex-behind-cable-lat-raise': 'side_delt',
+    'ex-mach-lat-raise': 'side_delt',
+    'ex-lu-raise': 'side_delt',
+    'ex-upright-row': 'side_delt',
+    'ex-bb-upright-row': 'side_delt',
+    'ex-ez-upright-row': 'side_delt',
+    'ex-db-upright-row': 'side_delt',
+    // Shoulders — Rear Delt
+    'ex-rev-pec-deck': 'rear_delt',
+    'ex-rear-delt-fly': 'rear_delt',
+    'ex-incline-rear-delt': 'rear_delt',
+    'ex-cable-rear-delt-fly': 'rear_delt',
+    'ex-cable-ext-rot': 'rear_delt',
+    // Core — Upper Abs
+    'ex-cable-crunch': 'upper_abs',
+    'ex-mach-crunch': 'upper_abs',
+    'ex-v-up': 'upper_abs',
+    'ex-crunch': 'upper_abs',
+    'ex-situp': 'upper_abs',
+    'ex-decline-crunch': 'upper_abs',
+    // Core — Lower Abs
+    'ex-hanging-leg-raise': 'lower_abs',
+    'ex-hanging-knee-raise': 'lower_abs',
+    'ex-toes-to-bar': 'lower_abs',
+    'ex-captains-chair-raise': 'lower_abs',
+    'ex-lying-leg-raise': 'lower_abs',
+    'ex-reverse-crunch': 'lower_abs',
+    'ex-dragon-flag': 'lower_abs',
+    'ex-l-sit': 'lower_abs',
+    // Core — Obliques
+    'ex-bicycle-crunch': 'obliques',
+    'ex-heel-touch': 'obliques',
+    'ex-side-plank': 'obliques',
+    'ex-russian-twist': 'obliques',
+    'ex-bw-russian-twist': 'obliques',
+    'ex-cable-woodchop': 'obliques',
+    'ex-pallof-press': 'obliques',
+    'ex-db-side-bend': 'obliques',
+    // Core — Stability
+    'ex-dead-bug': 'core_stability',
+    'ex-ab-wheel': 'core_stability',
+    'ex-bb-rollout': 'core_stability',
+    'ex-plank': 'core_stability',
+    'ex-weighted-plank': 'core_stability',
+    'ex-mountain-climber': 'core_stability'
+  };
+
+  function inferSubMuscle(ex) {
+    if (!ex) return 'full_body';
+    if (ex.subMuscle && SUB_TO_BODY_GROUP[ex.subMuscle]) return ex.subMuscle;
+    if (ex.id && EXPLICIT_SUB_MUSCLE[ex.id]) return EXPLICIT_SUB_MUSCLE[ex.id];
+
+    const m = ex.muscle || '';
+    const n = String(ex.name || '').toLowerCase();
+
+    if (m === 'Chest') {
+      if (/\bdecline\b/.test(n) && /push.?up/.test(n)) return 'upper_chest';
+      if (/\bincline\b/.test(n) && /push.?up/.test(n)) return 'lower_chest';
+      if (/incline|low-to-high|low cable/.test(n)) return 'upper_chest';
+      if (/decline|high-to-low|dip\b/.test(n)) return 'lower_chest';
+      if (/fly|pec deck|crossover|around the world|svend/.test(n)) return 'chest_isolation';
+      return 'mid_chest';
+    }
+    if (m === 'Lats') return 'lats';
+    if (m === 'Upper Back') return 'upper_back';
+    if (m === 'Lower Back') return 'lower_back';
+    if (m === 'Traps') return 'traps';
+    if (m === 'Shoulders') {
+      if (/rear|reverse pec|external.*rot|face pull/.test(n)) return 'rear_delt';
+      if (/front raise/.test(n)) return 'front_delt';
+      if (/lateral|lu raise|upright row/.test(n)) return 'side_delt';
+      return 'overhead_press';
+    }
+    if (m === 'Biceps') return 'biceps';
+    if (m === 'Triceps') return 'triceps';
+    if (m === 'Forearms') return 'forearms';
+    if (m === 'Quadriceps') return 'quads';
+    if (m === 'Hamstrings') return 'hamstrings';
+    if (m === 'Glutes') return 'glutes';
+    if (m === 'Calves') return 'calves';
+    if (m === 'Adductors' || m === 'Abductors') return 'adductors_abductors';
+    if (m === 'Abdominals') {
+      if (/oblique|side plank|twist|woodchop|pallof|side bend|bicycle|heel touch/.test(n)) return 'obliques';
+      if (/leg raise|knee raise|toes to bar|reverse crunch|dragon flag|l-sit/.test(n)) return 'lower_abs';
+      if (/plank|rollout|ab wheel|dead bug|mountain climber/.test(n)) return 'core_stability';
+      return 'upper_abs';
+    }
+    if (m === 'Cardio') {
+      const eq = String(ex.equipment || '').toLowerCase();
+      if (eq === 'cardio machine' || /treadmill|stationary bike|spin bike|air bike|recumbent|rowing|skierg|elliptical|stair|ladder|versaclimber|arc trainer/.test(n)) {
+        return 'cardio_machine';
+      }
+      return 'cardio_hiit';
+    }
+    return 'full_body';
+  }
+
+  function resolveExerciseTaxonomy(ex) {
+    const subMuscle = inferSubMuscle(ex);
+    const muscleGroup =
+      (ex && ex.muscleGroup && BODY_GROUPS.some((g) => g.id === ex.muscleGroup) && ex.muscleGroup) ||
+      SUB_TO_BODY_GROUP[subMuscle] ||
+      MUSCLE_TO_BODY_GROUP[ex && ex.muscle] ||
+      'Cardio';
+    return { muscleGroup, subMuscle };
+  }
+
+  function getSubMusclesForMuscle(muscle) {
+    const grpId = MUSCLE_TO_BODY_GROUP[muscle];
+    const grp = BODY_GROUPS.find((g) => g.id === grpId);
+    if (!grp) return [];
+    if (muscle === 'Chest' || muscle === 'Shoulders' || muscle === 'Abdominals') {
+      return grp.subs;
+    }
+    if (muscle === 'Cardio') return ['cardio_machine', 'cardio_hiit'];
+    const single = inferSubMuscle({ muscle, name: '' });
+    return single ? [single] : grp.subs;
+  }
+
+  for (const ex of EXERCISES) {
+    if (ex.id && EQUIPMENT_UPGRADES[ex.id]) {
+      ex.equipment = EQUIPMENT_UPGRADES[ex.id];
+    }
+    const tax = resolveExerciseTaxonomy(ex);
+    ex.muscleGroup = tax.muscleGroup;
+    ex.subMuscle = tax.subMuscle;
+  }
+
+  return {
+    MUSCLE_GROUPS,
+    BODY_GROUPS,
+    MUSCLE_TO_BODY_GROUP,
+    SUB_TO_BODY_GROUP,
+    EQUIPMENT_LIST,
+    EXERCISE_TYPES,
+    EXERCISES,
+    resolveExerciseTaxonomy,
+    getSubMusclesForMuscle
+  };
 })();

@@ -17,9 +17,20 @@
   };
 
   const MUSCLE_GROUPS = CATALOG.MUSCLE_GROUPS;
+  const BODY_GROUPS = CATALOG.BODY_GROUPS || [];
   const EQUIPMENT_LIST = CATALOG.EQUIPMENT_LIST;
   const EXERCISE_TYPES = CATALOG.EXERCISE_TYPES;
   const DEFAULT_EXERCISES = CATALOG.EXERCISES;
+
+  function getExTaxonomy(ex) {
+    if (CATALOG.resolveExerciseTaxonomy) return CATALOG.resolveExerciseTaxonomy(ex);
+    return { muscleGroup: (ex && ex.muscleGroup) || (ex && ex.muscle) || 'Other', subMuscle: (ex && ex.subMuscle) || '' };
+  }
+
+  function getSubMusclesForMuscle(muscle) {
+    if (CATALOG.getSubMusclesForMuscle) return CATALOG.getSubMusclesForMuscle(muscle);
+    return [];
+  }
 
   const DEFAULT_FOLDERS = [
     { id: 'fld-ppl', name: 'Push Pull Legs', collapsed: false },
@@ -88,8 +99,13 @@
   let restInterval = null;
   let demoInterval = null;
   let restRemaining = 0;
+  let restEndTime = 0;
+  const REST_STORAGE_KEY = 'ironlog_rest_end_v1';
   let deferredInstallPrompt = null;
   let selectedExerciseForChart = null;
+  let selectedExerciseSub = 'all';
+  let prevColMode = 'prev'; // 'prev' | 'pr'
+  const expandedExSections = new Set();
   let chartMetric = '1rm'; // '1rm' | 'weight' | 'volume'
   let calendarCursor = new Date();
   let selectedCalendarDateKey = null;
@@ -210,6 +226,12 @@
   function tMuscle(m) {
     return I18N ? I18N.tMuscle(m, curLang()) : m;
   }
+  function tBodyGroup(g) {
+    return I18N && I18N.tBodyGroup ? I18N.tBodyGroup(g, curLang()) : tMuscle(g);
+  }
+  function tSubMuscle(sub) {
+    return I18N && I18N.tSubMuscle ? I18N.tSubMuscle(sub, curLang()) : sub;
+  }
   function tEquip(eq) {
     return I18N ? I18N.tEquip(eq, curLang()) : eq;
   }
@@ -262,7 +284,7 @@
     const theme = curTheme();
     document.documentElement.dataset.theme = theme;
     const meta = document.getElementById('themeColorMeta');
-    if (meta) meta.content = theme === 'light' ? '#f2f2f7' : '#000000';
+    if (meta) meta.content = theme === 'light' ? '#f8fafc' : '#09090b';
     const btn = document.getElementById('themeToggleBtn');
     const icon = document.getElementById('themeToggleIcon');
     if (icon) {
@@ -358,6 +380,50 @@
     if (type === 'distance_duration') return `${s.distance || 0} km • ${s.durationMin || 0} ${t('unitMin')}`;
     const prefix = type === 'weighted_bodyweight' ? '+' : type === 'assisted_bodyweight' ? '-' : '';
     return `${prefix}${s.weight || 0} ${unit} × ${s.reps || 0}`;
+  }
+
+  function getExercisePRSet(exerciseId) {
+    const exMeta = getExerciseById(exerciseId);
+    const type = exMeta.type || 'weight_reps';
+    let bestSet = null;
+    let bestScore = -Infinity;
+
+    for (const w of state.workouts) {
+      const ex = w.exercises.find((e) => e.exerciseId === exerciseId);
+      if (!ex || !Array.isArray(ex.sets)) continue;
+      for (const s of ex.sets) {
+        if (!s.completed || (s.type || 'normal') === 'warmup') continue;
+        let score = -Infinity;
+        if (type === 'reps_only') {
+          score = Number(s.reps) || 0;
+        } else if (type === 'duration') {
+          score = Number(s.durationSec) || Number(s.reps) || 0;
+        } else if (type === 'distance_duration') {
+          score = (Number(s.distance) || 0) * 10000 - (Number(s.durationMin) || 0);
+        } else if (type === 'assisted_bodyweight') {
+          const wVal = Number(s.weight) || 0;
+          const rVal = Number(s.reps) || 0;
+          if (rVal > 0) score = -wVal * 100 + rVal;
+        } else {
+          const wVal = Number(s.weight) || 0;
+          const rVal = Number(s.reps) || 0;
+          if (wVal > 0 || rVal > 0) {
+            score = calc1RM(wVal, rVal) * 1000 + wVal * 10 + rVal;
+          }
+        }
+        if (score > bestScore) {
+          bestScore = score;
+          bestSet = s;
+        }
+      }
+    }
+
+    if (!bestSet) return '—';
+    if (type === 'reps_only') return `${bestSet.reps || 0} reps`;
+    if (type === 'duration') return `${bestSet.durationSec || bestSet.reps || 0}s`;
+    if (type === 'distance_duration') return `${bestSet.distance || 0}km/${bestSet.durationMin || 0}m`;
+    const prefix = type === 'weighted_bodyweight' ? '+' : type === 'assisted_bodyweight' ? '-' : '';
+    return `${prefix}${bestSet.weight || 0} × ${bestSet.reps || 0}`;
   }
 
   function getPreviousSet(exerciseId, setIndex) {
@@ -487,7 +553,164 @@
     };
   }
 
-  function searchFreeDbExtras(query, muscle, equip, limit = 30) {
+  function matchesExerciseGroupFilter(ex, group, sub = 'all') {
+    const tax = getExTaxonomy(ex);
+    if (group && group !== 'all') {
+      if (tax.muscleGroup !== group) return false;
+      if (sub && sub !== 'all' && tax.subMuscle !== sub) return false;
+    }
+    return true;
+  }
+
+  // Typo-tolerant Damerau-Levenshtein distance with early exit
+  function boundedDamerauDist(a, b, maxDist) {
+    const la = a.length;
+    const lb = b.length;
+    if (Math.abs(la - lb) > maxDist) return maxDist + 1;
+    if (a === b) return 0;
+    if (la === 0) return lb;
+    if (lb === 0) return la;
+
+    const d = Array.from({ length: la + 1 }, () => new Int16Array(lb + 1));
+    for (let i = 0; i <= la; i++) d[i][0] = i;
+    for (let j = 0; j <= lb; j++) d[0][j] = j;
+
+    for (let i = 1; i <= la; i++) {
+      let rowMin = maxDist + 1;
+      for (let j = 1; j <= lb; j++) {
+        const cost = a.charCodeAt(i - 1) === b.charCodeAt(j - 1) ? 0 : 1;
+        let val = Math.min(
+          d[i - 1][j] + 1,
+          d[i][j - 1] + 1,
+          d[i - 1][j - 1] + cost
+        );
+        if (i > 1 && j > 1 && a.charCodeAt(i - 1) === b.charCodeAt(j - 2) && a.charCodeAt(i - 2) === b.charCodeAt(j - 1)) {
+          val = Math.min(val, d[i - 2][j - 2] + 1);
+        }
+        d[i][j] = val;
+        if (val < rowMin) rowMin = val;
+      }
+      if (rowMin > maxDist) return maxDist + 1;
+    }
+    return d[la][lb];
+  }
+
+  const SEARCH_SHORTHAND = {
+    db: 'dumbbell',
+    bb: 'barbell',
+    kb: 'kettlebell',
+    bw: 'bodyweight',
+    ohp: 'overhead',
+    rdl: 'romanian',
+    ext: 'extension',
+    ekstensi: 'extension',
+    kardio: 'cardio',
+    bisep: 'bicep',
+    trisep: 'tricep',
+    biseps: 'bicep',
+    triseps: 'tricep'
+  };
+
+  function normSearchText(str) {
+    return String(str || '').toLowerCase().replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
+  }
+
+  function matchTokenFuzzy(token, words, compactText) {
+    if (!token) return 0;
+    const alt = SEARCH_SHORTHAND[token];
+    const candidates = alt ? [token, alt] : [token];
+
+    let bestScore = 0;
+    for (const cand of candidates) {
+      // 1. Exact word or prefix match
+      for (const w of words) {
+        if (w === cand) return 100;
+        if (w.startsWith(cand)) bestScore = Math.max(bestScore, 88);
+        else if (cand.length >= 3 && w.includes(cand)) bestScore = Math.max(bestScore, 74);
+      }
+      if (bestScore >= 88) return bestScore;
+
+      // 2. Compact compound match (e.g. "pushup" -> "push up", "skullcrusher" -> "skull crusher")
+      if (cand.length >= 4 && compactText.includes(cand)) {
+        bestScore = Math.max(bestScore, 78);
+      }
+
+      // 3. Typo-tolerant fuzzy match (Damerau-Levenshtein on full word & live typing prefix)
+      const maxDist = cand.length <= 2 ? 0 : cand.length <= 5 ? 1 : cand.length <= 9 ? 2 : 3;
+      if (maxDist > 0) {
+        for (const w of words) {
+          if (w.length < 2) continue;
+          let dist = boundedDamerauDist(cand, w, maxDist);
+          // Also check prefix of longer words so typos while typing still match (e.g. "extns" -> "extension")
+          if (dist > maxDist && w.length > cand.length && cand.length >= 4) {
+            const prefLen = Math.min(w.length, cand.length + 1);
+            dist = Math.min(dist, boundedDamerauDist(cand, w.slice(0, cand.length), maxDist));
+            if (dist > maxDist && prefLen > cand.length) {
+              dist = Math.min(dist, boundedDamerauDist(cand, w.slice(0, prefLen), maxDist));
+            }
+          }
+          if (dist <= maxDist) {
+            // Penalize edits proportionally so closer matches always rank higher
+            const sc = Math.max(20, 68 - dist * 20);
+            if (sc > bestScore) bestScore = sc;
+          }
+        }
+      }
+    }
+    return bestScore;
+  }
+
+  function scoreExerciseSearch(ex, query) {
+    const cleanQ = normSearchText(query);
+    if (!cleanQ) return 1;
+    const tax = getExTaxonomy(ex);
+
+    const nameNorm = normSearchText(ex.name);
+    const nameCompact = nameNorm.replace(/\s+/g, '');
+    const queryCompact = cleanQ.replace(/\s+/g, '');
+
+    let bonus = 0;
+    if (nameNorm === cleanQ) bonus = 300;
+    else if (nameNorm.startsWith(cleanQ)) bonus = 220;
+    else if (nameNorm.includes(cleanQ) || (queryCompact.length >= 4 && nameCompact.includes(queryCompact))) bonus = 160;
+
+    const primaryStr = normSearchText([
+      ex.muscle,
+      tMuscle(ex.muscle),
+      tax.muscleGroup,
+      tBodyGroup(tax.muscleGroup),
+      tax.subMuscle.replace(/_/g, ' '),
+      tSubMuscle(tax.subMuscle),
+      ex.equipment,
+      tEquip(ex.equipment)
+    ].join(' '));
+    const secStr = normSearchText((ex.secondary || []).map((m) => `${m} ${tMuscle(m)}`).join(' '));
+
+    const nameWords = nameNorm ? nameNorm.split(' ') : [];
+    const primaryWords = primaryStr ? primaryStr.split(' ') : [];
+    const primaryCompact = primaryStr.replace(/\s+/g, '');
+    const secWords = secStr ? secStr.split(' ') : [];
+    const secCompact = secStr.replace(/\s+/g, '');
+    const tokens = cleanQ.split(' ').filter(Boolean);
+
+    let total = bonus;
+    for (const tok of tokens) {
+      const nameScore = matchTokenFuzzy(tok, nameWords, nameCompact);
+      const primScore = nameScore >= 88 ? 0 : Math.round(matchTokenFuzzy(tok, primaryWords, primaryCompact) * 0.84);
+      const secScore = (nameScore >= 88 || primScore >= 70) ? 0 : Math.round(matchTokenFuzzy(tok, secWords, secCompact) * 0.52);
+      const tokBest = Math.max(nameScore, primScore, secScore);
+      if (tokBest <= 0) return 0;
+      total += tokBest;
+    }
+
+    return total;
+  }
+
+  function matchesExerciseSearch(ex, query) {
+    return scoreExerciseSearch(ex, query) > 0;
+  }
+
+  function searchFreeDbExtras(query, group, sub, equip, limit = 30) {
     if (!query || query.length < 2 || !freeDbList.length) return [];
 
     const existingFreeIds = new Set(state.exercises.map((e) => e.freeDbId).filter(Boolean));
@@ -497,17 +720,14 @@
     for (const item of freeDbList) {
       if (existingFreeIds.has(item.id) || existingNames.has((item.name || '').toLowerCase())) continue;
       const ex = convertFreeDbItem(item);
-      const secText = (ex.secondary || []).join(' ').toLowerCase();
-      const matchQuery =
-        ex.name.toLowerCase().includes(query) ||
-        ex.equipment.toLowerCase().includes(query) ||
-        ex.muscle.toLowerCase().includes(query) ||
-        secText.includes(query);
-      if (!matchQuery) continue;
+      const tax = getExTaxonomy(ex);
+      ex.muscleGroup = tax.muscleGroup;
+      ex.subMuscle = tax.subMuscle;
+      if (!matchesExerciseSearch(ex, query)) continue;
 
-      const matchMuscle = muscle === 'all' || ex.muscle === muscle || (ex.secondary || []).includes(muscle);
+      const matchGroup = matchesExerciseGroupFilter(ex, group, sub);
       const matchEquip = equip === 'all' || ex.equipment === equip;
-      if (!matchMuscle || !matchEquip) continue;
+      if (!matchGroup || !matchEquip) continue;
 
       matches.push(ex);
       if (matches.length >= limit) break;
@@ -1498,11 +1718,13 @@
   function renderTableHeaders(exMeta) {
     const type = exMeta.type || 'weight_reps';
     const unit = state.settings.unit;
-    if (type === 'reps_only') return `<th>${esc(t('thSet'))}</th><th>${esc(t('thPrev'))}</th><th>${esc(t('thReps'))}</th><th>✓</th><th></th>`;
-    if (type === 'duration') return `<th>${esc(t('thSet'))}</th><th>${esc(t('thPrev'))}</th><th>${esc(t('thSec'))}</th><th>✓</th><th></th>`;
-    if (type === 'distance_duration') return `<th>${esc(t('thSet'))}</th><th>${esc(t('thPrev'))}</th><th>${esc(t('thKm'))}</th><th>${esc(t('thMin'))}</th><th>✓</th><th></th>`;
+    const isPr = prevColMode === 'pr';
+    const prevTh = `<th><button type="button" class="th-prev-toggle ${isPr ? 'is-pr' : ''}" data-toggle-prev-mode title="${esc(curLang() === 'en' ? 'Click to switch between Prev & PR' : 'Klik untuk ganti antara Prev & PR')}">${esc(isPr ? 'PR' : t('thPrev'))}</button></th>`;
+    if (type === 'reps_only') return `<th>${esc(t('thSet'))}</th>${prevTh}<th>${esc(t('thReps'))}</th><th>✓</th><th></th>`;
+    if (type === 'duration') return `<th>${esc(t('thSet'))}</th>${prevTh}<th>${esc(t('thSec'))}</th><th>✓</th><th></th>`;
+    if (type === 'distance_duration') return `<th>${esc(t('thSet'))}</th>${prevTh}<th>${esc(t('thKm'))}</th><th>${esc(t('thMin'))}</th><th>✓</th><th></th>`;
     const weightCol = type === 'weighted_bodyweight' ? `+${unit}` : type === 'assisted_bodyweight' ? `-${unit}` : unit;
-    return `<th>${esc(t('thSet'))}</th><th>${esc(t('thPrev'))}</th><th>${esc(weightCol)}</th><th>${esc(t('thReps'))}</th><th>✓</th><th></th>`;
+    return `<th>${esc(t('thSet'))}</th>${prevTh}<th>${esc(weightCol)}</th><th>${esc(t('thReps'))}</th><th>✓</th><th></th>`;
   }
 
   function renderActiveWorkout() {
@@ -1529,15 +1751,18 @@
       const dbHint = (state.settings.dumbbellPerHand && exMeta.equipment === 'Dumbbell') ? ` ${esc(t('perHandVol'))}` : '';
       let normalCounter = 0;
 
+      const isPrMode = prevColMode === 'pr';
+      const prText = isPrMode ? getExercisePRSet(exItem.exerciseId) : '';
+
       const rows = exItem.sets.map((s, setIdx) => {
         const setType = s.type || 'normal';
         if (setType !== 'warmup') normalCounter++;
         const badge = getSetTypeDisplay(s, normalCounter || setIdx + 1);
-        const prev = getPreviousSet(exItem.exerciseId, setIdx);
+        const refVal = isPrMode ? prText : getPreviousSet(exItem.exerciseId, setIdx);
         return `
           <tr class="set-row ${s.completed ? 'completed' : ''}">
             <td><button class="set-type-btn ${badge.cls}" data-cycle-type="${exIdx}:${setIdx}" title="${esc(badge.title)}">${badge.label}</button></td>
-            <td class="prev-cell">${esc(prev)}</td>
+            <td class="prev-cell ${isPrMode && refVal !== '—' ? 'is-pr' : ''}">${esc(refVal)}</td>
             ${renderSetColumns(exMeta, exIdx, s, setIdx)}
             <td><button class="check-btn ${s.completed ? 'checked' : ''}" data-toggle-set="${exIdx}:${setIdx}" title="${esc(t('titleToggleSet'))}">${gIcon('check', 'g-icon-sm')}</button></td>
             <td><button class="del-set-btn" data-del-set="${exIdx}:${setIdx}" title="${esc(t('titleDelSet'))}">${gIcon('close', 'g-icon-sm')}</button></td>
@@ -1584,6 +1809,13 @@
     }).join('');
 
     // Bindings inside active workout
+    container.querySelectorAll('[data-toggle-prev-mode]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        prevColMode = prevColMode === 'prev' ? 'pr' : 'prev';
+        renderActiveWorkout();
+      });
+    });
+
     container.querySelectorAll('[data-pinned-note]').forEach((inp) => {
       inp.addEventListener('input', () => {
         const exId = inp.dataset.pinnedNote;
@@ -1886,32 +2118,136 @@
     document.getElementById('minimizedWorkoutBar').classList.add('hidden');
   }
 
-  // --- Rest Timer ---
-  function startRestTimer(seconds) {
-    restRemaining = Math.max(5, seconds);
+  // --- Rest Timer (Timestamp-based so it never freezes in background + PWA Notifications) ---
+  function postSwMessage(msg) {
+    try {
+      if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
+        navigator.serviceWorker.controller.postMessage(msg);
+      }
+    } catch (_) {}
+  }
+
+  function ensureNotificationPermission() {
+    if (typeof Notification === 'undefined') return Promise.resolve('denied');
+    if (Notification.permission === 'granted') return Promise.resolve('granted');
+    if (Notification.permission === 'denied') return Promise.resolve('denied');
+    return Notification.requestPermission().catch(() => 'denied');
+  }
+
+  async function showRestNotification(title, body, { silent = true, renotify = false, actions = [] } = {}) {
+    if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+    const opts = {
+      body,
+      icon: './icon.svg',
+      badge: './icon.svg',
+      tag: '8bitgym-rest-timer',
+      silent,
+      renotify
+    };
+    if (!silent) opts.vibrate = [200, 100, 200];
+    try {
+      if ('serviceWorker' in navigator) {
+        const reg = await navigator.serviceWorker.ready;
+        if (reg && reg.showNotification) {
+          if (actions.length) opts.actions = actions;
+          await reg.showNotification(title, opts);
+          return;
+        }
+      }
+      new Notification(title, opts);
+    } catch (_) {}
+  }
+
+  function notifyRestOngoing() {
+    if (!restEndTime || restRemaining <= 0) return;
+    const isEn = curLang() === 'en';
+    const endStr = new Date(restEndTime).toLocaleTimeString(curLocale(), {
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit'
+    });
+    const title = isEn
+      ? `Rest ${formatDuration(restRemaining)} — 8BitGym`
+      : `Istirahat ${formatDuration(restRemaining)} — 8BitGym`;
+    const body = isEn
+      ? `Ends at ${endStr} • Tap to return to workout`
+      : `Selesai pukul ${endStr} • Ketuk untuk kembali ke workout`;
+    showRestNotification(title, body, {
+      silent: true,
+      renotify: false,
+      actions: [{ action: 'skip', title: isEn ? 'Skip' : 'Lewati' }]
+    });
+  }
+
+  function notifyRestComplete() {
+    const isEn = curLang() === 'en';
+    const title = isEn ? 'Rest Complete! — 8BitGym' : 'Istirahat Selesai! — 8BitGym';
+    const body = isEn ? 'Time for your next set!' : 'Waktunya lanjut set berikutnya!';
+    showRestNotification(title, body, { silent: false, renotify: true });
+  }
+
+  function syncRestTimerTick() {
+    if (!restEndTime) return;
+    const nextRem = Math.max(0, Math.ceil((restEndTime - Date.now()) / 1000));
+    if (nextRem <= 0) {
+      stopRestTimer(false);
+      playRestBeep();
+      notifyRestComplete();
+      return;
+    }
+    if (nextRem !== restRemaining) {
+      restRemaining = nextRem;
+      updateRestDisplay();
+      if (document.visibilityState === 'hidden') {
+        notifyRestOngoing();
+      }
+    }
+  }
+
+  function startRestTimer(seconds, customEndTime = null) {
+    const dur = Math.max(5, Number(seconds) || 60);
+    restEndTime = customEndTime || (Date.now() + dur * 1000);
+    restRemaining = Math.max(1, Math.ceil((restEndTime - Date.now()) / 1000));
+    try { localStorage.setItem(REST_STORAGE_KEY, String(restEndTime)); } catch (_) {}
     document.getElementById('restTimerPill').classList.remove('hidden');
     updateRestDisplay();
+
     if (restInterval) clearInterval(restInterval);
-    restInterval = setInterval(() => {
-      restRemaining--;
-      if (restRemaining <= 0) {
-        stopRestTimer();
-        playRestBeep();
-      } else {
-        updateRestDisplay();
+    restInterval = setInterval(syncRestTimerTick, 250);
+
+    ensureNotificationPermission().then((perm) => {
+      if (perm === 'granted' && restEndTime) {
+        notifyRestOngoing();
+        postSwMessage({ type: 'REST_TIMER_SCHEDULE', endTime: restEndTime, lang: curLang() });
       }
-    }, 1000);
+    });
+  }
+
+  function adjustRestTimer(deltaSec) {
+    if (!restEndTime) return;
+    const minEnd = Date.now() + 5000;
+    restEndTime = Math.max(minEnd, restEndTime + deltaSec * 1000);
+    restRemaining = Math.max(5, Math.ceil((restEndTime - Date.now()) / 1000));
+    try { localStorage.setItem(REST_STORAGE_KEY, String(restEndTime)); } catch (_) {}
+    updateRestDisplay();
+    notifyRestOngoing();
+    postSwMessage({ type: 'REST_TIMER_SCHEDULE', endTime: restEndTime, lang: curLang() });
   }
 
   function updateRestDisplay() {
     document.getElementById('restTimerDisplay').textContent = formatDuration(restRemaining);
   }
 
-  function stopRestTimer() {
+  function stopRestTimer(cancelNotif = true) {
     if (restInterval) clearInterval(restInterval);
     restInterval = null;
     restRemaining = 0;
+    restEndTime = 0;
+    try { localStorage.removeItem(REST_STORAGE_KEY); } catch (_) {}
     document.getElementById('restTimerPill').classList.add('hidden');
+    if (cancelNotif) {
+      postSwMessage({ type: 'REST_TIMER_CANCEL' });
+    }
   }
 
   // --- History, Monthly Report, Calendar, Streak & Muscle Distribution ---
@@ -2144,9 +2480,11 @@
     const eSel = document.getElementById('equipmentFilterSelect');
     if (mSel) {
       const prevM = mSel.value || 'all';
-      mSel.innerHTML = `<option value="all">${esc(t('allMusclesOpt', { count: MUSCLE_GROUPS.length }))}</option>` +
-        MUSCLE_GROUPS.map((m) => `<option value="${esc(m)}">${esc(tMuscle(m))}</option>`).join('');
-      mSel.value = prevM;
+      const validGroup = prevM === 'all' || BODY_GROUPS.some((g) => g.id === prevM);
+      mSel.innerHTML = `<option value="all">${esc(t('allGroupsOpt', { count: BODY_GROUPS.length }))}</option>` +
+        BODY_GROUPS.map((g) => `<option value="${esc(g.id)}">${esc(tBodyGroup(g.id))}</option>`).join('');
+      mSel.value = validGroup ? prevM : 'all';
+      if (!validGroup) selectedExerciseSub = 'all';
     }
     renderMuscleChips();
     if (eSel) {
@@ -2159,17 +2497,65 @@
 
   function renderMuscleChips() {
     const bar = document.getElementById('muscleChipsBar');
+    const subBar = document.getElementById('subMuscleChipsBar');
     const mSel = document.getElementById('muscleFilterSelect');
     if (!bar || !mSel) return;
-    const active = mSel.value || 'all';
-    const quickMuscles = ['all', 'Chest', 'Lats', 'Upper Back', 'Shoulders', 'Biceps', 'Triceps', 'Quadriceps', 'Abdominals'];
-    bar.innerHTML = quickMuscles.map((m) => {
-      const label = m === 'all' ? t('chipAll') : tMuscle(m);
-      return `<button type="button" class="chip-btn ${active === m ? 'active' : ''}" data-muscle-chip="${esc(m)}">${esc(label)}</button>`;
+    const activeGroup = mSel.value || 'all';
+
+    // Count exercises per group and sub-muscle for crisp chip badges
+    const groupCounts = {};
+    const subCounts = {};
+    for (const ex of state.exercises) {
+      const tax = getExTaxonomy(ex);
+      groupCounts[tax.muscleGroup] = (groupCounts[tax.muscleGroup] || 0) + 1;
+      subCounts[tax.subMuscle] = (subCounts[tax.subMuscle] || 0) + 1;
+    }
+
+    const groupIds = ['all', ...BODY_GROUPS.map((g) => g.id)];
+    bar.innerHTML = groupIds.map((gId) => {
+      const label = gId === 'all' ? t('chipAll') : tBodyGroup(gId);
+      const cnt = gId === 'all' ? state.exercises.length : (groupCounts[gId] || 0);
+      return `<button type="button" class="chip-btn ${activeGroup === gId ? 'active' : ''}" data-group-chip="${esc(gId)}">${esc(label)}<span class="chip-count">${cnt}</span></button>`;
     }).join('');
-    bar.querySelectorAll('[data-muscle-chip]').forEach((btn) => {
+
+    bar.querySelectorAll('[data-group-chip]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        mSel.value = btn.dataset.muscleChip;
+        const nextGroup = btn.dataset.groupChip;
+        mSel.value = nextGroup;
+        selectedExerciseSub = 'all';
+        renderMuscleChips();
+        renderExercisesTab();
+      });
+    });
+
+    // Tier-2 Sub-Muscle Chips
+    if (!subBar) return;
+    const grpDef = BODY_GROUPS.find((g) => g.id === activeGroup);
+    if (!grpDef || !grpDef.subs.length) {
+      subBar.classList.add('hidden');
+      subBar.innerHTML = '';
+      selectedExerciseSub = 'all';
+      return;
+    }
+
+    if (selectedExerciseSub !== 'all' && !grpDef.subs.includes(selectedExerciseSub)) {
+      selectedExerciseSub = 'all';
+    }
+
+    subBar.classList.remove('hidden');
+    const allSubLabel = t('allSubOpt', { group: tBodyGroup(grpDef.id) });
+    const allSubCount = groupCounts[grpDef.id] || 0;
+    subBar.innerHTML = [
+      `<button type="button" class="chip-btn ${selectedExerciseSub === 'all' ? 'active' : ''}" data-sub-chip="all">${esc(allSubLabel)}<span class="chip-count">${allSubCount}</span></button>`,
+      ...grpDef.subs.map((subId) => {
+        const cnt = subCounts[subId] || 0;
+        return `<button type="button" class="chip-btn ${selectedExerciseSub === subId ? 'active' : ''}" data-sub-chip="${esc(subId)}">${esc(tSubMuscle(subId))}<span class="chip-count">${cnt}</span></button>`;
+      })
+    ].join('');
+
+    subBar.querySelectorAll('[data-sub-chip]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        selectedExerciseSub = btn.dataset.subChip;
         renderMuscleChips();
         renderExercisesTab();
       });
@@ -2184,19 +2570,118 @@
     return `<img class="ex-thumb" style="width:${size}px;height:${size}px" src="${FALLBACK_THUMB}" alt="${esc(ex.name)}" />`;
   }
 
+  function renderExerciseCardHtml(ex) {
+    const tax = getExTaxonomy(ex);
+    const secLabel = ex.secondary && ex.secondary.length ? ` (+${ex.secondary.map(tMuscle).join(', ')})` : '';
+    return `
+      <div class="list-card">
+        <div class="list-card-top" style="align-items:center">
+          <div class="ex-card-left">
+            ${renderThumbHtml(ex, 50)}
+            <div style="min-width:0">
+              <h4 class="list-card-title">${esc(ex.name)}</h4>
+              <div class="ex-meta-row">
+                <span class="ex-sub-badge">${esc(tSubMuscle(tax.subMuscle))}</span>
+                <span class="muted">${esc(tBodyGroup(tax.muscleGroup))}${esc(secLabel)} • ${esc(tEquip(ex.equipment))}</span>
+              </div>
+            </div>
+          </div>
+          <div style="display:flex;gap:6px;flex-shrink:0">
+            <button class="btn btn-secondary btn-sm" data-demo-ex="${esc(ex.id)}" title="${esc(t('btnVisualTitle'))}" style="color:var(--accent)">${esc(t('btn3dView'))}</button>
+            <button class="btn btn-ghost btn-sm" data-chart-ex="${esc(ex.id)}">${esc(t('btnProgress'))}</button>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  function buildGroupedSections(items, mode, groupFilter) {
+    const sections = [];
+    if (mode === 'sub') {
+      const grpDef = BODY_GROUPS.find((g) => g.id === groupFilter);
+      const subOrder = grpDef ? grpDef.subs : [];
+      const buckets = new Map();
+      for (const s of subOrder) buckets.set(s, []);
+      for (const ex of items) {
+        const tax = getExTaxonomy(ex);
+        if (!buckets.has(tax.subMuscle)) buckets.set(tax.subMuscle, []);
+        buckets.get(tax.subMuscle).push(ex);
+      }
+      for (const [subId, list] of buckets.entries()) {
+        if (!list.length) continue;
+        sections.push({
+          key: `sub:${groupFilter}:${subId}`,
+          title: tSubMuscle(subId),
+          items: list
+        });
+      }
+    } else {
+      const buckets = new Map();
+      for (const g of BODY_GROUPS) buckets.set(g.id, []);
+      for (const ex of items) {
+        const tax = getExTaxonomy(ex);
+        if (!buckets.has(tax.muscleGroup)) buckets.set(tax.muscleGroup, []);
+        buckets.get(tax.muscleGroup).push(ex);
+      }
+      for (const [grpId, list] of buckets.entries()) {
+        if (!list.length) continue;
+        const grpDef = BODY_GROUPS.find((g) => g.id === grpId);
+        const subRank = new Map((grpDef ? grpDef.subs : []).map((s, idx) => [s, idx]));
+        list.sort((a, b) => {
+          const ra = subRank.has(getExTaxonomy(a).subMuscle) ? subRank.get(getExTaxonomy(a).subMuscle) : 99;
+          const rb = subRank.has(getExTaxonomy(b).subMuscle) ? subRank.get(getExTaxonomy(b).subMuscle) : 99;
+          return ra - rb;
+        });
+        sections.push({
+          key: `grp:${grpId}`,
+          title: tBodyGroup(grpId),
+          items: list
+        });
+      }
+    }
+    return sections;
+  }
+
+  function renderGroupedSectionsHtml(sections, expandedSet, renderItemFn, autoExpand = false) {
+    const itemsByKey = new Map();
+    const html = sections.map((sec) => {
+      itemsByKey.set(sec.key, sec.items);
+      const isExpanded = autoExpand || expandedSet.has(sec.key);
+      return `
+        <div class="ex-group-section ${isExpanded ? '' : 'collapsed'}" data-section-key="${esc(sec.key)}">
+          <button type="button" class="ex-group-header" data-toggle-section="${esc(sec.key)}" aria-expanded="${isExpanded}">
+            <span class="ex-group-header-left">
+              <span class="ex-group-accent"></span>
+              <span>${esc(sec.title)}</span>
+            </span>
+            <span class="ex-group-header-right">
+              <span class="badge">${sec.items.length}</span>
+              <span class="ex-group-chevron">${gIcon('expand_more', 'g-icon-sm')}</span>
+            </span>
+          </button>
+          <div class="ex-group-body" data-rendered="${isExpanded ? '1' : '0'}">${isExpanded ? sec.items.map(renderItemFn).join('') : ''}</div>
+        </div>
+      `;
+    }).join('');
+    return { html, itemsByKey };
+  }
+
   function renderExercisesTab() {
     const query = document.getElementById('exerciseSearchInput').value.trim().toLowerCase();
-    const muscle = document.getElementById('muscleFilterSelect').value;
+    const group = document.getElementById('muscleFilterSelect').value;
+    const sub = selectedExerciseSub || 'all';
     const equip = document.getElementById('equipmentFilterSelect').value;
     const listEl = document.getElementById('exercisesList');
 
-    const localFiltered = state.exercises.filter((ex) => {
-      const secText = (ex.secondary || []).join(' ').toLowerCase();
-      const matchQuery = !query || ex.name.toLowerCase().includes(query) || ex.equipment.toLowerCase().includes(query) || ex.muscle.toLowerCase().includes(query) || secText.includes(query);
-      const matchMuscle = muscle === 'all' || ex.muscle === muscle || (ex.secondary || []).includes(muscle);
-      const matchEquip = equip === 'all' || ex.equipment === equip;
-      return matchQuery && matchMuscle && matchEquip;
-    });
+    const scoredLocal = [];
+    for (const ex of state.exercises) {
+      if (!matchesExerciseGroupFilter(ex, group, sub)) continue;
+      if (equip !== 'all' && ex.equipment !== equip) continue;
+      const sc = query ? scoreExerciseSearch(ex, query) : 1;
+      if (sc > 0) scoredLocal.push({ ex, sc });
+    }
+    if (query) scoredLocal.sort((a, b) => b.sc - a.sc);
+    const localFiltered = scoredLocal.map((item) => item.ex);
 
     if (query.length >= 2 && !freeDbList.length && !freeDbPromise && (Date.now() - freeDbFailedAt > 30000)) {
       ensureFreeDbLoaded().then((list) => {
@@ -2206,7 +2691,7 @@
       });
     }
 
-    const extras = query.length >= 2 ? searchFreeDbExtras(query, muscle, equip, 30) : [];
+    const extras = query.length >= 2 ? searchFreeDbExtras(query, group, sub, equip, 30) : [];
     const filtered = [...localFiltered, ...extras];
     const extrasById = new Map(extras.map((ex) => [ex.id, ex]));
 
@@ -2216,39 +2701,15 @@
       countBadge.textContent = t('exMovementsBadge', { count: matchList.length });
     }
 
-    if (!filtered.length) {
-      listEl.innerHTML = `<div class="empty-state">${esc(t('emptyExercises'))}</div>`;
-    } else {
-      const renderLimit = filtered.slice(0, 150);
-      listEl.innerHTML = renderLimit.map((ex) => {
-        const secLabel = ex.secondary && ex.secondary.length ? ` (+${ex.secondary.map(tMuscle).join(', ')})` : '';
-        return `
-          <div class="list-card">
-            <div class="list-card-top" style="align-items:center">
-              <div class="ex-card-left">
-                ${renderThumbHtml(ex, 50)}
-                <div>
-                  <h4 class="list-card-title">${esc(ex.name)}</h4>
-                  <p class="muted" style="margin:3px 0 0">${esc(tMuscle(ex.muscle))}${esc(secLabel)} • ${esc(tEquip(ex.equipment))}</p>
-                </div>
-              </div>
-              <div style="display:flex;gap:6px;flex-shrink:0">
-                <button class="btn btn-secondary btn-sm" data-demo-ex="${esc(ex.id)}" title="${esc(t('btnVisualTitle'))}" style="color:var(--accent)">${esc(t('btn3dView'))}</button>
-                <button class="btn btn-ghost btn-sm" data-chart-ex="${esc(ex.id)}">${esc(t('btnProgress'))}</button>
-              </div>
-            </div>
-          </div>
-        `;
-      }).join('') + (filtered.length > 150 ? `<div class="muted" style="text-align:center;padding:8px">${esc(t('showingLimit', { total: filtered.length }))}</div>` : '');
-
-      listEl.querySelectorAll('[data-demo-ex]').forEach((btn) => {
+    const bindCardActions = (container) => {
+      container.querySelectorAll('[data-demo-ex]').forEach((btn) => {
         btn.addEventListener('click', () => {
           const id = btn.dataset.demoEx;
           if (extrasById.has(id)) ensureExerciseInState(extrasById.get(id));
           openExerciseDemoModal(id);
         });
       });
-      listEl.querySelectorAll('[data-chart-ex]').forEach((btn) => {
+      container.querySelectorAll('[data-chart-ex]').forEach((btn) => {
         btn.addEventListener('click', () => {
           const id = btn.dataset.chartEx;
           if (extrasById.has(id)) ensureExerciseInState(extrasById.get(id));
@@ -2257,6 +2718,54 @@
           document.getElementById('exerciseProgressCard').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
         });
       });
+    };
+
+    if (!filtered.length) {
+      listEl.innerHTML = `<div class="empty-state">${esc(t('emptyExercises'))}</div>`;
+    } else {
+      let sectionItemsMap = null;
+      const autoExpand = query.length > 0;
+      if (group !== 'all' && sub === 'all') {
+        const sections = buildGroupedSections(filtered, 'sub', group);
+        const res = renderGroupedSectionsHtml(sections, expandedExSections, renderExerciseCardHtml, autoExpand);
+        listEl.innerHTML = res.html;
+        sectionItemsMap = res.itemsByKey;
+      } else if (group === 'all') {
+        const sections = buildGroupedSections(filtered, 'group', 'all');
+        const res = renderGroupedSectionsHtml(sections, expandedExSections, renderExerciseCardHtml, autoExpand);
+        listEl.innerHTML = res.html;
+        sectionItemsMap = res.itemsByKey;
+      } else {
+        listEl.innerHTML = filtered.map(renderExerciseCardHtml).join('');
+      }
+
+      bindCardActions(listEl);
+
+      if (sectionItemsMap) {
+        listEl.querySelectorAll('[data-toggle-section]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const key = btn.dataset.toggleSection;
+            const wrap = btn.closest('.ex-group-section');
+            const body = wrap && wrap.querySelector('.ex-group-body');
+            const willExpand = wrap && wrap.classList.contains('collapsed');
+            if (willExpand) {
+              expandedExSections.add(key);
+              if (body && body.dataset.rendered !== '1') {
+                const secItems = sectionItemsMap.get(key) || [];
+                body.innerHTML = secItems.map(renderExerciseCardHtml).join('');
+                body.dataset.rendered = '1';
+                bindCardActions(body);
+              }
+              wrap.classList.remove('collapsed');
+              btn.setAttribute('aria-expanded', 'true');
+            } else if (wrap) {
+              expandedExSections.delete(key);
+              wrap.classList.add('collapsed');
+              btn.setAttribute('aria-expanded', 'false');
+            }
+          });
+        });
+      }
     }
 
     renderExerciseProgressCard();
@@ -2724,6 +3233,9 @@
       clearInterval(demoInterval);
       demoInterval = null;
     }
+    if (window.IRONLOG_ANIMATOR && typeof window.IRONLOG_ANIMATOR.stop === 'function') {
+      window.IRONLOG_ANIMATOR.stop();
+    }
     if (window.IRONLOG_3D) {
       window.IRONLOG_3D.stop();
     }
@@ -2832,7 +3344,7 @@
     return showUiDialog({ mode: 'prompt', title: message, message: '', defaultValue, placeholder });
   }
 
-  async function openExerciseDemoModal(exerciseId) {
+  async function openExerciseDemoModal(exerciseId, onReturn = null) {
     const exMeta = getExerciseById(exerciseId);
     const imgs = getExerciseImages(exMeta);
     const hasImgs = imgs.length > 0;
@@ -2840,10 +3352,13 @@
     let mode = '3d';
     let frame = 0;
     let playing = imgs.length > 1;
+    let demoSpeed = 1;
 
     const buildMetaChips = (dbItem) => {
+      const tax = getExTaxonomy(exMeta);
       const chips = [
-        `<span class="badge">${esc(tMuscle(exMeta.muscle))}</span>`,
+        `<span class="badge">${esc(tBodyGroup(tax.muscleGroup))}</span>`,
+        `<span class="ex-sub-badge">${esc(tSubMuscle(tax.subMuscle))}</span>`,
         `<span class="badge">${esc(tEquip(exMeta.equipment))}</span>`
       ];
       if (dbItem?.level) chips.push(`<span class="badge">${esc(I18N ? I18N.tLevel(dbItem.level, curLang()) : dbItem.level)}</span>`);
@@ -2864,40 +3379,41 @@
       stopDemoInterval();
       const modeButtons = [
         mode !== '3d' ? `<button class="btn btn-secondary btn-xs" data-set-mode="3d">${gIcon('view_in_ar', 'g-icon-sm')}<span>${esc(t('btnMode3D'))}</span></button>` : '',
-        hasVector && mode !== 'vector' ? `<button class="btn btn-ghost btn-xs" data-set-mode="vector">${gIcon('movie', 'g-icon-sm')}<span>${esc(t('btnMode2D'))}</span></button>` : '',
         hasImgs && mode !== 'photo' ? `<button class="btn btn-ghost btn-xs" data-set-mode="photo">${gIcon('photo_camera', 'g-icon-sm')}<span>${esc(t('btnModePhoto'))}</span></button>` : ''
       ].filter(Boolean).join('');
 
-      const pattern = hasVector ? window.IRONLOG_ANIMATOR.getPattern(exMeta) : '';
       let stageHtml = '';
       if (mode === '3d') {
+        const muscleTitle = String(exMeta.muscle || 'MUSCLE').toUpperCase();
         stageHtml = `
           <div class="demo-stage">
             <div class="demo-3d-box" id="demo3dMount">
               <div class="demo-cam-overlay">
-                <span class="demo-cam-hint">${esc(t('modalDemoHint'))}</span>
+                <span class="demo-cam-hint" id="demo3dGripBadge">${esc(t('modalDemoHint'))}</span>
                 <div style="display:flex;gap:4px">
-                  <button class="btn btn-ghost btn-xs" data-cam-preset="iso">${esc(t('cam34'))}</button>
-                  <button class="btn btn-ghost btn-xs" data-cam-preset="side">${esc(t('camSide'))}</button>
-                  <button class="btn btn-ghost btn-xs" data-cam-preset="front">${esc(t('camFront'))}</button>
-                  <button class="btn btn-secondary btn-xs" id="demo3dPauseBtn">${gIcon('pause', 'g-icon-sm')}</button>
+                  <button class="btn btn-ghost btn-xs demo-cam-btn" data-cam-preset="iso">${esc(t('cam34'))}</button>
+                  <button class="btn btn-ghost btn-xs demo-cam-btn" data-cam-preset="side">${esc(t('camSide'))}</button>
+                  <button class="btn btn-ghost btn-xs demo-cam-btn" data-cam-preset="front">${esc(t('camFront'))}</button>
+                </div>
+              </div>
+              <div class="demo-hud-bottom">
+                <span class="demo-phase-pill"><span class="demo-phase-dot"></span><span id="demo3dPhaseTxt">Concentric</span></span>
+                <div class="demo-tension-hud">
+                  <span class="demo-tension-lbl" id="demo3dMuscleLbl">${esc(muscleTitle)}</span>
+                  <div class="demo-tension-track"><div class="demo-tension-fill" id="demo3dTensionFill" style="width:50%"></div></div>
                 </div>
               </div>
               ${!window.IRONLOG_3D ? `<div id="demo3dLoading" class="muted" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center">${esc(t('demoLoading3D'))}</div>` : ''}
             </div>
-            <div class="demo-controls">
-              <span class="muted">${esc(t('demo3DLabel', { pattern }))}</span>
-              <div style="display:flex;gap:6px">${modeButtons}</div>
-            </div>
-          </div>
-        `;
-      } else if (mode === 'vector' && hasVector) {
-        stageHtml = `
-          <div class="demo-stage">
-            <div class="demo-svg-box">${window.IRONLOG_ANIMATOR.renderSvg(exMeta)}</div>
-            <div class="demo-controls">
-              <span class="muted">${esc(t('demo2DLabel', { pattern }))}</span>
-              <div style="display:flex;gap:6px">${modeButtons}</div>
+            <div class="demo-bp-toolbar">
+              <div class="demo-bp-left">
+                <button class="btn btn-secondary btn-xs" id="demo3dPauseBtn" title="Play / Pause">${gIcon('pause', 'g-icon-sm')}</button>
+                <button class="btn btn-ghost btn-xs demo-spd-btn ${demoSpeed === 0.5 ? 'active' : ''}" data-3d-speed="0.5">0.5×</button>
+                <button class="btn btn-ghost btn-xs demo-spd-btn ${demoSpeed === 1 ? 'active' : ''}" data-3d-speed="1">1×</button>
+                <button class="btn btn-ghost btn-xs demo-spd-btn ${demoSpeed === 1.5 ? 'active' : ''}" data-3d-speed="1.5">1.5×</button>
+              </div>
+              <input type="range" id="demo3dPhaseRange" class="demo-bp-range" min="0" max="100" value="0" aria-label="Phase" />
+              ${modeButtons ? `<div style="display:flex;gap:4px">${modeButtons}</div>` : ''}
             </div>
           </div>
         `;
@@ -2918,10 +3434,11 @@
         stageHtml = `<div class="demo-stage" style="padding:24px"><img src="${FALLBACK_THUMB}" width="64" height="64" alt="" /></div>`;
       }
 
+      const closeLabel = onReturn ? (curLang() === 'en' ? '← Back' : '← Kembali') : t('btnClose');
       openModal(`
         <div class="modal-header">
           <h3>${esc(exMeta.name)}</h3>
-          <button class="btn btn-ghost btn-xs" id="modalCloseBtn">${esc(t('btnClose'))}</button>
+          <button class="btn btn-ghost btn-xs" id="modalCloseBtn">${esc(closeLabel)}</button>
         </div>
         <div class="chip-row" id="demoMetaChips">${buildMetaChips(dbItem)}</div>
         ${stageHtml}
@@ -2931,9 +3448,23 @@
         </div>
       `);
 
-      document.getElementById('modalCloseBtn').addEventListener('click', closeModal);
+      document.getElementById('modalCloseBtn').addEventListener('click', () => {
+        if (typeof onReturn === 'function') {
+          stopDemoInterval();
+          onReturn();
+        } else {
+          closeModal();
+        }
+      });
 
       if (mode === '3d') {
+        const rangeEl = document.getElementById('demo3dPhaseRange');
+        const pauseBtn = document.getElementById('demo3dPauseBtn');
+        const phaseTxt = document.getElementById('demo3dPhaseTxt');
+        const tensionFill = document.getElementById('demo3dTensionFill');
+        const gripBadge = document.getElementById('demo3dGripBadge');
+        const isEn = curLang() === 'en';
+
         const mount3DIfOpen = (d3) => {
           const mountEl = document.getElementById('demo3dMount');
           const backdrop = document.getElementById('modalBackdrop');
@@ -2941,10 +3472,27 @@
           const loaderEl = document.getElementById('demo3dLoading');
           if (loaderEl) loaderEl.remove();
           if (d3) {
-            d3.mount(mountEl, exMeta);
-          } else if (hasVector) {
-            mode = 'vector';
-            renderBody(exMeta.freeDbId ? freeDbById.get(exMeta.freeDbId) : null);
+            d3.mount(mountEl, exMeta, {
+              speed: demoSpeed,
+              onFrame: (info) => {
+                if (rangeEl && document.activeElement !== rangeEl) {
+                  rangeEl.value = Math.round((info.phase || 0) * 100);
+                }
+                if (tensionFill) {
+                  tensionFill.style.width = `${Math.round(Math.max(12, Math.min(100, (info.tension || 0.5) * 100)))}%`;
+                }
+                if (phaseTxt) {
+                  const dirMap = isEn
+                    ? { concentric: 'Concentric', eccentric: 'Eccentric', peak: 'Peak Hold', stretch: 'Stretch' }
+                    : { concentric: 'Kontraksi', eccentric: 'Turun / Kontrol', peak: 'Peak Hold', stretch: 'Stretch' };
+                  phaseTxt.textContent = dirMap[info.dir] || 'Active';
+                }
+              }
+            });
+            const grip = d3.getGripInfo && d3.getGripInfo();
+            if (gripBadge && grip) {
+              gripBadge.textContent = `Grip: ${isEn ? grip.en : grip.id}`;
+            }
           }
         };
 
@@ -2957,12 +3505,30 @@
         document.querySelectorAll('[data-cam-preset]').forEach((b) => {
           b.addEventListener('click', () => window.IRONLOG_3D && window.IRONLOG_3D.setCameraPreset(b.dataset.camPreset));
         });
-        const pause3d = document.getElementById('demo3dPauseBtn');
-        if (pause3d) {
-          pause3d.addEventListener('click', () => {
+
+        if (pauseBtn) {
+          pauseBtn.addEventListener('click', () => {
             if (!window.IRONLOG_3D) return;
             const pState = window.IRONLOG_3D.togglePause();
-            pause3d.innerHTML = gIcon(pState ? 'play_arrow' : 'pause', 'g-icon-sm');
+            pauseBtn.innerHTML = gIcon(pState ? 'play_arrow' : 'pause', 'g-icon-sm');
+          });
+        }
+
+        document.querySelectorAll('[data-3d-speed]').forEach((b) => {
+          b.addEventListener('click', () => {
+            demoSpeed = Number(b.dataset['3dSpeed']) || 1;
+            if (window.IRONLOG_3D && window.IRONLOG_3D.setSpeed) window.IRONLOG_3D.setSpeed(demoSpeed);
+            document.querySelectorAll('[data-3d-speed]').forEach((x) => x.classList.remove('active'));
+            b.classList.add('active');
+          });
+        });
+
+        if (rangeEl) {
+          rangeEl.addEventListener('input', () => {
+            if (window.IRONLOG_3D && window.IRONLOG_3D.setPhase) {
+              window.IRONLOG_3D.setPhase(Number(rangeEl.value) / 100);
+              if (pauseBtn) pauseBtn.innerHTML = gIcon('play_arrow', 'g-icon-sm');
+            }
           });
         }
       }
@@ -3025,30 +3591,74 @@
     const selectedIds = [];
     const selectedSet = new Set();
     const selectedExtras = new Map();
+    const expandedPickerSections = new Set();
+    let pickerGroup = 'all';
+    let pickerSub = 'all';
+    let pickerQuery = '';
+    let pickerEquip = 'all';
+    let pickerScrollTop = 0;
 
-    openModal(`
-      <div class="modal-header">
-        <h3>${esc(t('modalPickerTitle'))}</h3>
-        <button class="btn btn-ghost btn-xs" id="modalCloseBtn">${esc(t('btnClose'))}</button>
-      </div>
-      <div class="filter-bar" style="margin-bottom:0;flex-wrap:wrap">
-        <input type="search" id="pickerSearch" class="input" placeholder="${esc(t('phPickerSearch'))}" autofocus />
-        <select id="pickerMuscle" class="input select-sm" style="flex:1">
-          <option value="all">${esc(t('allMusclesOpt', { count: MUSCLE_GROUPS.length }))}</option>
-          ${MUSCLE_GROUPS.map((m) => `<option value="${esc(m)}">${esc(tMuscle(m))}</option>`).join('')}
-        </select>
-        <select id="pickerEquip" class="input select-sm" style="flex:1">
-          <option value="all">${esc(t('allEquipOpt', { count: EQUIPMENT_LIST.length }))}</option>
-          ${EQUIPMENT_LIST.map((eq) => `<option value="${esc(eq)}">${esc(tEquip(eq))}</option>`).join('')}
-        </select>
-      </div>
-      <div id="pickerList" class="stack-list" style="max-height:48vh;overflow-y:auto"></div>
-      <div class="picker-footer">
-        <button type="button" class="btn btn-primary btn-block" id="pickerConfirmBtn" disabled>
-          ${isEn ? 'Select exercises above' : 'Pilih latihan di atas'}
-        </button>
-      </div>
-    `);
+    const mountPickerUI = () => {
+      openModal(`
+        <div class="modal-header">
+          <h3>${esc(t('modalPickerTitle'))}</h3>
+          <button class="btn btn-ghost btn-xs" id="modalCloseBtn">${esc(t('btnClose'))}</button>
+        </div>
+        <div class="filter-bar" style="margin-bottom:0">
+          <div class="filter-search-row">
+            <input type="search" id="pickerSearch" class="input" placeholder="${esc(t('phPickerSearch'))}" value="${esc(pickerQuery)}" autofocus />
+            <select id="pickerEquip" class="input select-sm">
+              <option value="all">${esc(t('allEquipOpt', { count: EQUIPMENT_LIST.length }))}</option>
+              ${EQUIPMENT_LIST.map((eq) => `<option value="${esc(eq)}" ${pickerEquip === eq ? 'selected' : ''}>${esc(tEquip(eq))}</option>`).join('')}
+            </select>
+          </div>
+          <div id="pickerGroupChips" class="chip-scroll"></div>
+          <div id="pickerSubChips" class="chip-scroll sub-chip-scroll hidden"></div>
+          <select id="pickerMuscle" class="input select-sm hidden" aria-hidden="true" tabindex="-1">
+            <option value="all">${esc(t('allGroupsOpt', { count: BODY_GROUPS.length }))}</option>
+            ${BODY_GROUPS.map((g) => `<option value="${esc(g.id)}">${esc(tBodyGroup(g.id))}</option>`).join('')}
+          </select>
+        </div>
+        <div id="pickerList" class="stack-list" style="max-height:45vh;overflow-y:auto;gap:8px"></div>
+        <div class="picker-footer">
+          <button type="button" class="btn btn-primary btn-block" id="pickerConfirmBtn" disabled>
+            ${isEn ? 'Select exercises above' : 'Pilih latihan di atas'}
+          </button>
+        </div>
+      `);
+
+      renderPickerChips();
+      renderPicker();
+      updateConfirmBtn();
+
+      const listEl = document.getElementById('pickerList');
+      if (listEl && pickerScrollTop > 0) {
+        listEl.scrollTop = pickerScrollTop;
+      }
+
+      document.getElementById('pickerSearch').addEventListener('input', (ev) => {
+        pickerQuery = ev.target.value;
+        renderPicker();
+      });
+      document.getElementById('pickerMuscle').addEventListener('change', (ev) => {
+        pickerGroup = ev.target.value;
+        pickerSub = 'all';
+        renderPickerChips();
+        renderPicker();
+      });
+      document.getElementById('pickerEquip').addEventListener('change', (ev) => {
+        pickerEquip = ev.target.value;
+        renderPicker();
+      });
+      document.getElementById('modalCloseBtn').addEventListener('click', closeModal);
+      document.getElementById('pickerConfirmBtn').addEventListener('click', () => {
+        if (!selectedIds.length) return;
+        selectedExtras.forEach((item) => ensureExerciseInState(item));
+        const picked = [...selectedIds];
+        closeModal();
+        onPick(picked);
+      });
+    };
 
     const updateConfirmBtn = () => {
       const btn = document.getElementById('pickerConfirmBtn');
@@ -3060,16 +3670,83 @@
         : (isEn ? `+ Add ${n} Exercise${n > 1 ? 's' : ''}` : `+ Tambah ${n} Latihan`);
     };
 
+    const renderPickerChips = () => {
+      const grpBar = document.getElementById('pickerGroupChips');
+      const subBar = document.getElementById('pickerSubChips');
+      const mSel = document.getElementById('pickerMuscle');
+      if (mSel) mSel.value = pickerGroup;
+      if (grpBar) {
+        const groupIds = ['all', ...BODY_GROUPS.map((g) => g.id)];
+        grpBar.innerHTML = groupIds.map((gId) => {
+          const label = gId === 'all' ? t('chipAll') : tBodyGroup(gId);
+          return `<button type="button" class="chip-btn ${pickerGroup === gId ? 'active' : ''}" data-pgrp="${esc(gId)}">${esc(label)}</button>`;
+        }).join('');
+        grpBar.querySelectorAll('[data-pgrp]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            pickerGroup = btn.dataset.pgrp;
+            pickerSub = 'all';
+            renderPickerChips();
+            renderPicker();
+          });
+        });
+      }
+      if (!subBar) return;
+      const grpDef = BODY_GROUPS.find((g) => g.id === pickerGroup);
+      if (!grpDef || !grpDef.subs.length) {
+        subBar.classList.add('hidden');
+        subBar.innerHTML = '';
+        pickerSub = 'all';
+        return;
+      }
+      subBar.classList.remove('hidden');
+      const allSubLabel = t('allSubOpt', { group: tBodyGroup(grpDef.id) });
+      subBar.innerHTML = [
+        `<button type="button" class="chip-btn ${pickerSub === 'all' ? 'active' : ''}" data-psub="all">${esc(allSubLabel)}</button>`,
+        ...grpDef.subs.map((s) => `<button type="button" class="chip-btn ${pickerSub === s ? 'active' : ''}" data-psub="${esc(s)}">${esc(tSubMuscle(s))}</button>`)
+      ].join('');
+      subBar.querySelectorAll('[data-psub]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          pickerSub = btn.dataset.psub;
+          renderPickerChips();
+          renderPicker();
+        });
+      });
+    };
+
+    const renderPickerItemHtml = (e) => {
+      const isSel = selectedSet.has(e.id);
+      const tax = getExTaxonomy(e);
+      return `
+        <div class="picker-item ${isSel ? 'selected' : ''}" data-pick-id="${esc(e.id)}">
+          <div class="ex-card-left">
+            <button type="button" class="picker-thumb-btn" data-picker-demo="${esc(e.id)}" title="${esc(t('btnVisualTitle'))}">
+              ${renderThumbHtml(e, 40)}
+            </button>
+            <div style="min-width:0">
+              <strong>${esc(e.name)}</strong>
+              <div class="ex-meta-row" style="margin-top:2px">
+                <span class="ex-sub-badge">${esc(tSubMuscle(tax.subMuscle))}</span>
+                <span class="muted">${esc(tEquip(e.equipment))}</span>
+              </div>
+            </div>
+          </div>
+          <span class="badge ${isSel ? 'badge-selected' : ''}">${isSel ? '✓' : esc(t('btnPick'))}</span>
+        </div>
+      `;
+    };
+
     const renderPicker = () => {
       const query = document.getElementById('pickerSearch').value.trim().toLowerCase();
-      const muscle = document.getElementById('pickerMuscle').value;
       const equip = document.getElementById('pickerEquip').value;
-      const localItems = state.exercises.filter((e) => {
-        const matchQ = !query || e.name.toLowerCase().includes(query) || e.muscle.toLowerCase().includes(query);
-        const matchM = muscle === 'all' || e.muscle === muscle || (e.secondary || []).includes(muscle);
-        const matchE = equip === 'all' || e.equipment === equip;
-        return matchQ && matchM && matchE;
-      });
+      const scoredPicker = [];
+      for (const e of state.exercises) {
+        if (!matchesExerciseGroupFilter(e, pickerGroup, pickerSub)) continue;
+        if (equip !== 'all' && e.equipment !== equip) continue;
+        const sc = query ? scoreExerciseSearch(e, query) : 1;
+        if (sc > 0) scoredPicker.push({ e, sc });
+      }
+      if (query) scoredPicker.sort((a, b) => b.sc - a.sc);
+      const localItems = scoredPicker.map((item) => item.e);
 
       if (query.length >= 2 && !freeDbList.length && !freeDbPromise && (Date.now() - freeDbFailedAt > 30000)) {
         ensureFreeDbLoaded().then((list) => {
@@ -3079,65 +3756,103 @@
         });
       }
 
-      const extras = query.length >= 2 ? searchFreeDbExtras(query, muscle, equip, 25) : [];
+      const extras = query.length >= 2 ? searchFreeDbExtras(query, pickerGroup, pickerSub, equip, 25) : [];
       const items = [...localItems, ...extras];
       const extrasById = new Map(extras.map((e) => [e.id, e]));
 
       const list = document.getElementById('pickerList');
-      list.innerHTML = items.slice(0, 120).map((e) => {
-        const isSel = selectedSet.has(e.id);
-        return `
-          <div class="picker-item ${isSel ? 'selected' : ''}" data-pick-id="${esc(e.id)}">
-            <div class="ex-card-left">
-              ${renderThumbHtml(e, 40)}
-              <div>
-                <strong>${esc(e.name)}</strong>
-                <div class="muted">${esc(tMuscle(e.muscle))} • ${esc(tEquip(e.equipment))}</div>
-              </div>
-            </div>
-            <span class="badge ${isSel ? 'badge-selected' : ''}">${isSel ? '✓' : esc(t('btnPick'))}</span>
-          </div>
-        `;
-      }).join('') || `<div class="empty-state">${esc(t('notFound'))}</div>`;
 
-      list.querySelectorAll('[data-pick-id]').forEach((el) => {
-        el.addEventListener('click', () => {
-          const pickId = el.dataset.pickId;
-          if (selectedSet.has(pickId)) {
-            selectedSet.delete(pickId);
-            const idx = selectedIds.indexOf(pickId);
-            if (idx !== -1) selectedIds.splice(idx, 1);
-            selectedExtras.delete(pickId);
-          } else {
-            selectedSet.add(pickId);
-            selectedIds.push(pickId);
-            if (extrasById.has(pickId)) selectedExtras.set(pickId, extrasById.get(pickId));
-          }
-          const badge = el.querySelector('.badge');
-          const nowSel = selectedSet.has(pickId);
-          el.classList.toggle('selected', nowSel);
-          if (badge) {
-            badge.classList.toggle('badge-selected', nowSel);
-            badge.textContent = nowSel ? '✓' : t('btnPick');
-          }
-          updateConfirmBtn();
+      const bindPickerItems = (container) => {
+        container.querySelectorAll('[data-picker-demo]').forEach((thumbBtn) => {
+          thumbBtn.addEventListener('click', (ev) => {
+            ev.stopPropagation();
+            const demoId = thumbBtn.dataset.pickerDemo;
+            const searchEl = document.getElementById('pickerSearch');
+            const equipEl = document.getElementById('pickerEquip');
+            const listEl = document.getElementById('pickerList');
+            pickerQuery = searchEl ? searchEl.value : pickerQuery;
+            pickerEquip = equipEl ? equipEl.value : pickerEquip;
+            pickerScrollTop = listEl ? listEl.scrollTop : 0;
+            if (extrasById.has(demoId)) ensureExerciseInState(extrasById.get(demoId));
+            openExerciseDemoModal(demoId, () => mountPickerUI());
+          });
         });
-      });
+
+        container.querySelectorAll('[data-pick-id]').forEach((el) => {
+          el.addEventListener('click', () => {
+            const pickId = el.dataset.pickId;
+            if (selectedSet.has(pickId)) {
+              selectedSet.delete(pickId);
+              const idx = selectedIds.indexOf(pickId);
+              if (idx !== -1) selectedIds.splice(idx, 1);
+              selectedExtras.delete(pickId);
+            } else {
+              selectedSet.add(pickId);
+              selectedIds.push(pickId);
+              if (extrasById.has(pickId)) selectedExtras.set(pickId, extrasById.get(pickId));
+            }
+            const badge = el.querySelector('.badge');
+            const nowSel = selectedSet.has(pickId);
+            el.classList.toggle('selected', nowSel);
+            if (badge) {
+              badge.classList.toggle('badge-selected', nowSel);
+              badge.textContent = nowSel ? '✓' : t('btnPick');
+            }
+            updateConfirmBtn();
+          });
+        });
+      };
+
+      if (!items.length) {
+        list.innerHTML = `<div class="empty-state">${esc(t('notFound'))}</div>`;
+      } else {
+        let pickerMap = null;
+        const autoExpand = query.length > 0;
+        if (pickerGroup !== 'all' && pickerSub === 'all') {
+          const sections = buildGroupedSections(items, 'sub', pickerGroup);
+          const res = renderGroupedSectionsHtml(sections, expandedPickerSections, renderPickerItemHtml, autoExpand);
+          list.innerHTML = res.html;
+          pickerMap = res.itemsByKey;
+        } else if (pickerGroup === 'all') {
+          const sections = buildGroupedSections(items, 'group', 'all');
+          const res = renderGroupedSectionsHtml(sections, expandedPickerSections, renderPickerItemHtml, autoExpand);
+          list.innerHTML = res.html;
+          pickerMap = res.itemsByKey;
+        } else {
+          list.innerHTML = items.map(renderPickerItemHtml).join('');
+        }
+
+        bindPickerItems(list);
+
+        if (pickerMap) {
+          list.querySelectorAll('[data-toggle-section]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+              const key = btn.dataset.toggleSection;
+              const wrap = btn.closest('.ex-group-section');
+              const body = wrap && wrap.querySelector('.ex-group-body');
+              const willExpand = wrap && wrap.classList.contains('collapsed');
+              if (willExpand) {
+                expandedPickerSections.add(key);
+                if (body && body.dataset.rendered !== '1') {
+                  const secItems = pickerMap.get(key) || [];
+                  body.innerHTML = secItems.map(renderPickerItemHtml).join('');
+                  body.dataset.rendered = '1';
+                  bindPickerItems(body);
+                }
+                wrap.classList.remove('collapsed');
+                btn.setAttribute('aria-expanded', 'true');
+              } else if (wrap) {
+                expandedPickerSections.delete(key);
+                wrap.classList.add('collapsed');
+                btn.setAttribute('aria-expanded', 'false');
+              }
+            });
+          });
+        }
+      }
     };
 
-    renderPicker();
-    updateConfirmBtn();
-    document.getElementById('pickerSearch').addEventListener('input', renderPicker);
-    document.getElementById('pickerMuscle').addEventListener('change', renderPicker);
-    document.getElementById('pickerEquip').addEventListener('change', renderPicker);
-    document.getElementById('modalCloseBtn').addEventListener('click', closeModal);
-    document.getElementById('pickerConfirmBtn').addEventListener('click', () => {
-      if (!selectedIds.length) return;
-      selectedExtras.forEach((item) => ensureExerciseInState(item));
-      const picked = [...selectedIds];
-      closeModal();
-      onPick(picked);
-    });
+    mountPickerUI();
   }
 
   function openRoutineModal(routineId = null) {
@@ -3256,17 +3971,23 @@
           </select>
         </div>
         <div class="form-group">
+          <label for="customExSubMuscle">${esc(t('lblSubMuscle'))}</label>
+          <select id="customExSubMuscle" class="input"></select>
+        </div>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+        <div class="form-group">
           <label for="customExEquip">${esc(t('lblEquipment'))}</label>
           <select id="customExEquip" class="input">
             ${EQUIPMENT_LIST.map((eq) => `<option value="${esc(eq)}">${esc(tEquip(eq))}</option>`).join('')}
           </select>
         </div>
-      </div>
-      <div class="form-group">
-        <label for="customExType">${esc(t('lblInputCategory'))}</label>
-        <select id="customExType" class="input">
-          ${EXERCISE_TYPES.map((tp) => `<option value="${esc(tp.id)}">${esc(tExType(tp.id))}</option>`).join('')}
-        </select>
+        <div class="form-group">
+          <label for="customExType">${esc(t('lblInputCategory'))}</label>
+          <select id="customExType" class="input">
+            ${EXERCISE_TYPES.map((tp) => `<option value="${esc(tp.id)}">${esc(tExType(tp.id))}</option>`).join('')}
+          </select>
+        </div>
       </div>
       <div class="form-group">
         <label>${esc(t('lblSecondaryMuscles'))}</label>
@@ -3276,6 +3997,15 @@
       </div>
       <button class="btn btn-primary btn-block" id="saveCustomExBtn">${esc(t('btnSaveEx'))}</button>
     `);
+
+    const syncCustomSubOptions = () => {
+      const mVal = document.getElementById('customExMuscle').value;
+      const subSel = document.getElementById('customExSubMuscle');
+      const subs = getSubMusclesForMuscle(mVal);
+      subSel.innerHTML = subs.map((s) => `<option value="${esc(s)}">${esc(tSubMuscle(s))}</option>`).join('');
+    };
+    syncCustomSubOptions();
+    document.getElementById('customExMuscle').addEventListener('change', syncCustomSubOptions);
 
     document.querySelectorAll('[data-sec-m]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -3294,6 +4024,7 @@
     document.getElementById('saveCustomExBtn').addEventListener('click', async () => {
       const name = document.getElementById('customExName').value.trim();
       const muscle = document.getElementById('customExMuscle').value;
+      const subMuscle = document.getElementById('customExSubMuscle').value;
       const equipment = document.getElementById('customExEquip').value;
       const type = document.getElementById('customExType').value;
       if (!name) {
@@ -3301,9 +4032,20 @@
         return;
       }
       const secondary = Array.from(selectedSec).filter((m) => m !== muscle);
-      state.exercises.unshift({ id: uid('ex'), name, muscle, secondary, equipment, type });
+      const tax = getExTaxonomy({ muscle, subMuscle, name });
+      state.exercises.unshift({
+        id: uid('ex'),
+        name,
+        muscle,
+        muscleGroup: tax.muscleGroup,
+        subMuscle: tax.subMuscle,
+        secondary,
+        equipment,
+        type
+      });
       saveState();
       renderHeaderStats();
+      renderMuscleChips();
       renderExercisesTab();
       closeModal();
     });
@@ -3777,17 +4519,16 @@
     });
 
     document.getElementById('restMinusBtn').addEventListener('click', () => {
-      restRemaining = Math.max(5, restRemaining - 15);
-      updateRestDisplay();
+      adjustRestTimer(-15);
     });
     document.getElementById('restPlusBtn').addEventListener('click', () => {
-      restRemaining += 15;
-      updateRestDisplay();
+      adjustRestTimer(15);
     });
-    document.getElementById('restSkipBtn').addEventListener('click', stopRestTimer);
+    document.getElementById('restSkipBtn').addEventListener('click', () => stopRestTimer(true));
 
     document.getElementById('exerciseSearchInput').addEventListener('input', renderExercisesTab);
     document.getElementById('muscleFilterSelect').addEventListener('change', () => {
+      selectedExerciseSub = 'all';
       renderMuscleChips();
       renderExercisesTab();
     });
@@ -3847,10 +4588,26 @@
     });
 
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'hidden' && state.activeWorkout) {
-        saveState();
+      if (document.visibilityState === 'hidden') {
+        if (state.activeWorkout) saveState();
+        if (restEndTime) notifyRestOngoing();
+      } else if (document.visibilityState === 'visible') {
+        if (restEndTime) syncRestTimerTick();
+        if (state.activeWorkout) startWorkoutTicker();
       }
     });
+
+    window.addEventListener('focus', () => {
+      if (restEndTime) syncRestTimerTick();
+    });
+
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.addEventListener('message', (ev) => {
+        if (ev.data && ev.data.type === 'SKIP_REST_TIMER') {
+          stopRestTimer(true);
+        }
+      });
+    }
 
     window.addEventListener('beforeinstallprompt', (e) => {
       e.preventDefault();
@@ -3879,6 +4636,16 @@
       openActiveWorkoutSheet();
       startWorkoutTicker();
     }
+
+    // Resume active rest timer if still running after app reload / background resume
+    try {
+      const savedRestEnd = Number(localStorage.getItem(REST_STORAGE_KEY) || 0);
+      if (savedRestEnd > Date.now() + 500) {
+        startRestTimer(Math.ceil((savedRestEnd - Date.now()) / 1000), savedRestEnd);
+      } else if (savedRestEnd) {
+        localStorage.removeItem(REST_STORAGE_KEY);
+      }
+    } catch (_) {}
 
     const bindCloudAuth = () => {
       const api = getCloudApi();

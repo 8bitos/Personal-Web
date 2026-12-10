@@ -1,633 +1,207 @@
 window.IRONLOG_ANIMATOR = (() => {
   'use strict';
 
-  // Grounded at y = 206. Nested joint hierarchies ensure limbs & equipment never float or detach.
-  const STATIC_CSS = `
-    <style>
-      .an-floor { stroke: #1e293b; stroke-width: 3; stroke-linecap: round; }
-      .an-equip { stroke: #334155; fill: #334155; stroke-linecap: round; stroke-linejoin: round; }
-      .an-equip-l { stroke: #475569; fill: none; stroke-linecap: round; stroke-linejoin: round; }
-      .an-body  { stroke: #94a3b8; fill: #94a3b8; stroke-linecap: round; stroke-linejoin: round; }
-      .an-limb  { stroke: #cbd5e1; fill: none; stroke-linecap: round; stroke-linejoin: round; }
-      .an-bar   { stroke: #e2e8f0; stroke-linecap: round; }
-      .an-plate { fill: #3b82f6; }
-      .an-glow  { fill: #38bdf8; opacity: 0.85; }
-      .an-glow-s { stroke: #38bdf8; fill: none; stroke-linecap: round; opacity: 0.85; }
-    </style>
-  `;
+  // =========================================================================
+  // 8BitGym — 2.5D Kinesiology Telemetry Blueprint Engine (60fps 2-Bone IK)
+  // Unified renderer for both interactive 60fps Canvas Demo & crisp 46x46 SVG thumbs
+  // =========================================================================
 
-  const SHARED_CSS = `
-    <style>
-      .an-floor { stroke: #1e293b; stroke-width: 3; stroke-linecap: round; }
-      .an-equip { stroke: #334155; fill: #334155; stroke-linecap: round; stroke-linejoin: round; }
-      .an-equip-l { stroke: #475569; fill: none; stroke-linecap: round; stroke-linejoin: round; }
-      .an-body  { stroke: #94a3b8; fill: #94a3b8; stroke-linecap: round; stroke-linejoin: round; }
-      .an-limb  { stroke: #cbd5e1; fill: none; stroke-linecap: round; stroke-linejoin: round; }
-      .an-bar   { stroke: #e2e8f0; stroke-linecap: round; }
-      .an-plate { fill: #3b82f6; }
-      .an-glow  { fill: #38bdf8; animation: anPulse 1.8s ease-in-out infinite; }
-      .an-glow-s { stroke: #38bdf8; fill: none; stroke-linecap: round; animation: anPulse 1.8s ease-in-out infinite; }
-      @keyframes anPulse { 0%, 100% { opacity: 0.38; } 50% { opacity: 1; } }
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const deg = (r) => (r * 180) / Math.PI;
 
-      /* Press (2-link IK vertical) */
-      .an-bp-ua { transform-origin: 104px 140px; animation: anBpUa 1.9s ease-in-out infinite; }
-      .an-bp-fa { transform-origin: 104px 114px; animation: anBpFa 1.9s ease-in-out infinite; }
-      @keyframes anBpUa { 0%, 100% { transform: rotate(-48deg); } 50% { transform: rotate(0deg); } }
-      @keyframes anBpFa { 0%, 100% { transform: rotate(96deg); }  50% { transform: rotate(0deg); } }
+  // Realistic lifting tempo curve (concentric -> brief peak hold -> controlled eccentric -> brief stretch)
+  function evalRepCycle(u) {
+    const x = ((u % 1) + 1) % 1;
+    if (x < 0.44) {
+      return { p: 0.5 - 0.5 * Math.cos(Math.PI * (x / 0.44)), dir: 'concentric' };
+    }
+    if (x < 0.54) {
+      return { p: 1, dir: 'peak' };
+    }
+    if (x < 0.94) {
+      return { p: 0.5 + 0.5 * Math.cos(Math.PI * ((x - 0.54) / 0.40)), dir: 'eccentric' };
+    }
+    return { p: 0, dir: 'stretch' };
+  }
 
-      /* Incline Press (pivoted around tilted shoulder) */
-      .an-ibp-ua { transform-origin: 96px 118px; animation: anIbpUa 1.9s ease-in-out infinite; }
-      .an-ibp-fa { transform-origin: 96px 92px;  animation: anIbpFa 1.9s ease-in-out infinite; }
-      @keyframes anIbpUa { 0%, 100% { transform: rotate(-45deg); } 50% { transform: rotate(4deg); } }
-      @keyframes anIbpFa { 0%, 100% { transform: rotate(90deg); }  50% { transform: rotate(-4deg); } }
+  // Exact 2-bone analytical Inverse Kinematics
+  function solveIK(ax, ay, bx, by, l1, l2, bendDir = 1) {
+    const dx = bx - ax;
+    const dy = by - ay;
+    const rawD = Math.hypot(dx, dy) || 0.001;
+    const minD = Math.abs(l1 - l2) + 0.5;
+    const maxD = l1 + l2 - 0.5;
+    const d = clamp(rawD, minD, maxD);
+    const baseA = Math.atan2(dy, dx);
+    const cosA = clamp((l1 * l1 + d * d - l2 * l2) / (2 * l1 * d), -1, 1);
+    const a = baseA + bendDir * Math.acos(cosA);
+    return {
+      jx: ax + Math.cos(a) * l1,
+      jy: ay + Math.sin(a) * l1,
+      ex: ax + (dx / rawD) * d,
+      ey: ay + (dy / rawD) * d
+    };
+  }
 
-      /* Decline Press */
-      .an-dbp-ua { transform-origin: 108px 146px; animation: anDbpUa 1.9s ease-in-out infinite; }
-      .an-dbp-fa { transform-origin: 108px 120px; animation: anDbpFa 1.9s ease-in-out infinite; }
-      @keyframes anDbpUa { 0%, 100% { transform: rotate(-46deg); } 50% { transform: rotate(2deg); } }
-      @keyframes anDbpFa { 0%, 100% { transform: rotate(92deg); }  50% { transform: rotate(-2deg); } }
+  function jointAngleDeg(ax, ay, jx, jy, bx, by) {
+    const v1x = ax - jx, v1y = ay - jy;
+    const v2x = bx - jx, v2y = by - jy;
+    const dot = v1x * v2x + v1y * v2y;
+    const m = (Math.hypot(v1x, v1y) * Math.hypot(v2x, v2y)) || 1;
+    return Math.round(deg(Math.acos(clamp(dot / m, -1, 1))));
+  }
 
-      /* Seated Chest Press (horizontal push) */
-      .an-cp-ua { transform-origin: 98px 98px;  animation: anCpUa 1.8s ease-in-out infinite; }
-      .an-cp-fa { transform-origin: 124px 98px; animation: anCpFa 1.8s ease-in-out infinite; }
-      @keyframes anCpUa { 0%, 100% { transform: rotate(38deg); }  50% { transform: rotate(0deg); } }
-      @keyframes anCpFa { 0%, 100% { transform: rotate(-76deg); } 50% { transform: rotate(0deg); } }
-
-      /* Dumbbell Fly (wide arc) */
-      .an-fly-l { transform-origin: 104px 96px; animation: anFlyL 2s ease-in-out infinite; }
-      .an-fly-r { transform-origin: 136px 96px; animation: anFlyR 2s ease-in-out infinite; }
-      @keyframes anFlyL { 0%, 100% { transform: rotate(-72deg); } 50% { transform: rotate(-8deg); } }
-      @keyframes anFlyR { 0%, 100% { transform: rotate(72deg); }  50% { transform: rotate(8deg); } }
-
-      /* Cable Crossover / Fly */
-      .an-cf-l { transform-origin: 102px 84px; animation: anCfL 1.9s ease-in-out infinite; }
-      .an-cf-r { transform-origin: 138px 84px; animation: anCfR 1.9s ease-in-out infinite; }
-      @keyframes anCfL { 0%, 100% { transform: rotate(65deg); }  50% { transform: rotate(-10deg); } }
-      @keyframes anCfR { 0%, 100% { transform: rotate(-65deg); } 50% { transform: rotate(10deg); } }
-
-      /* Push Up (grounded hands & toes) */
-      .an-pu-body { transform-origin: 184px 196px; animation: anPu 1.8s ease-in-out infinite; }
-      @keyframes anPu { 0%, 100% { transform: rotate(0deg); } 50% { transform: rotate(-14deg); } }
-
-      /* Dip (body moves vertically along dip bars) */
-      .an-dip-body { animation: anDip 1.9s ease-in-out infinite; }
-      @keyframes anDip { 0%, 100% { transform: translateY(0px); } 50% { transform: translateY(28px); } }
-
-      /* Overhead Press */
-      .an-ohp-ua { transform-origin: 120px 82px; animation: anOhpUa 1.9s ease-in-out infinite; }
-      .an-ohp-fa { transform-origin: 120px 56px; animation: anOhpFa 1.9s ease-in-out infinite; }
-      @keyframes anOhpUa { 0%, 100% { transform: rotate(-55deg); } 50% { transform: rotate(0deg); } }
-      @keyframes anOhpFa { 0%, 100% { transform: rotate(110deg); } 50% { transform: rotate(0deg); } }
-
-      /* Squat (3-link grounded at ankle) */
-      .an-sq-shin  { transform-origin: 118px 204px; animation: anSqShin 2.1s ease-in-out infinite; }
-      .an-sq-thigh { transform-origin: 118px 160px; animation: anSqThigh 2.1s ease-in-out infinite; }
-      .an-sq-torso { transform-origin: 118px 114px; animation: anSqTorso 2.1s ease-in-out infinite; }
-      @keyframes anSqShin  { 0%, 100% { transform: rotate(4deg); }   50% { transform: rotate(22deg); } }
-      @keyframes anSqThigh { 0%, 100% { transform: rotate(-8deg); }  50% { transform: rotate(-76deg); } }
-      @keyframes anSqTorso { 0%, 100% { transform: rotate(4deg); }   50% { transform: rotate(54deg); } }
-
-      /* Leg Press (angled 45 deg sled) */
-      .an-lp-thigh { transform-origin: 90px 166px; animation: anLpT 2s ease-in-out infinite; }
-      .an-lp-shin  { transform-origin: 132px 136px; animation: anLpS 2s ease-in-out infinite; }
-      @keyframes anLpT { 0%, 100% { transform: rotate(0deg); }  50% { transform: rotate(-32deg); } }
-      @keyframes anLpS { 0%, 100% { transform: rotate(0deg); }  50% { transform: rotate(64deg); } }
-
-      /* Lunge / Split Squat */
-      .an-lng-body { animation: anLng 2s ease-in-out infinite; }
-      @keyframes anLng { 0%, 100% { transform: translateY(0px); } 50% { transform: translateY(26px); } }
-
-      /* Deadlift / RDL */
-      .an-dl-shin  { transform-origin: 110px 204px; animation: anDlShin 2.1s ease-in-out infinite; }
-      .an-dl-thigh { transform-origin: 110px 160px; animation: anDlThigh 2.1s ease-in-out infinite; }
-      .an-dl-torso { transform-origin: 110px 114px; animation: anDlTorso 2.1s ease-in-out infinite; }
-      .an-dl-arm   { transform-origin: 110px 64px;  animation: anDlArm 2.1s ease-in-out infinite; }
-      @keyframes anDlShin  { 0%, 100% { transform: rotate(14deg); }  50% { transform: rotate(2deg); } }
-      @keyframes anDlThigh { 0%, 100% { transform: rotate(-34deg); } 50% { transform: rotate(-4deg); } }
-      @keyframes anDlTorso { 0%, 100% { transform: rotate(74deg); }  50% { transform: rotate(4deg); } }
-      @keyframes anDlArm   { 0%, 100% { transform: rotate(-54deg); } 50% { transform: rotate(-2deg); } }
-
-      /* Back Extension */
-      .an-be-torso { transform-origin: 114px 138px; animation: anBe 2s ease-in-out infinite; }
-      @keyframes anBe { 0%, 100% { transform: rotate(52deg); } 50% { transform: rotate(0deg); } }
-
-      /* Row */
-      .an-row-ua { transform-origin: 136px 90px;  animation: anRowUa 1.8s ease-in-out infinite; }
-      .an-row-fa { transform-origin: 136px 122px; animation: anRowFa 1.8s ease-in-out infinite; }
-      @keyframes anRowUa { 0%, 100% { transform: rotate(0deg); }  50% { transform: rotate(-42deg); } }
-      @keyframes anRowFa { 0%, 100% { transform: rotate(0deg); }  50% { transform: rotate(42deg); } }
-
-      /* Seated Cable Row */
-      .an-sr-ua { transform-origin: 96px 104px; animation: anSrUa 1.8s ease-in-out infinite; }
-      .an-sr-fa { transform-origin: 126px 104px; animation: anSrFa 1.8s ease-in-out infinite; }
-      @keyframes anSrUa { 0%, 100% { transform: rotate(0deg); }   50% { transform: rotate(38deg); } }
-      @keyframes anSrFa { 0%, 100% { transform: rotate(0deg); }   50% { transform: rotate(-76deg); } }
-
-      /* Pull Up (body rises up to bar) */
-      .an-pullup-body { animation: anPullUp 2s ease-in-out infinite; }
-      @keyframes anPullUp { 0%, 100% { transform: translateY(28px); } 50% { transform: translateY(0px); } }
-
-      /* Pulldown */
-      .an-pd-ua { transform-origin: 120px 104px; animation: anPdUa 1.9s ease-in-out infinite; }
-      .an-pd-fa { transform-origin: 120px 76px;  animation: anPdFa 1.9s ease-in-out infinite; }
-      .an-pd-cable { transform-origin: 120px 18px; animation: anPdCab 1.9s ease-in-out infinite; }
-      @keyframes anPdUa  { 0%, 100% { transform: rotate(0deg); }   50% { transform: rotate(52deg); } }
-      @keyframes anPdFa  { 0%, 100% { transform: rotate(0deg); }   50% { transform: rotate(-104deg); } }
-      @keyframes anPdCab { 0%, 100% { transform: scaleY(0.35); } 50% { transform: scaleY(1); } }
-
-      /* Straight-Arm Pulldown / Pullover */
-      .an-sap-arm { transform-origin: 100px 84px; animation: anSap 1.9s ease-in-out infinite; }
-      @keyframes anSap { 0%, 100% { transform: rotate(-55deg); } 50% { transform: rotate(15deg); } }
-      .an-po-arm { transform-origin: 96px 140px; animation: anPo 2s ease-in-out infinite; }
-      @keyframes anPo { 0%, 100% { transform: rotate(-68deg); } 50% { transform: rotate(0deg); } }
-
-      /* Shrug */
-      .an-shrug { animation: anShrug 1.5s ease-in-out infinite; }
-      @keyframes anShrug { 0%, 100% { transform: translateY(0px); } 50% { transform: translateY(-9px); } }
-
-      /* Curl */
-      .an-curl-fa { transform-origin: 124px 120px; animation: anCurl 1.7s ease-in-out infinite; }
-      @keyframes anCurl { 0%, 100% { transform: rotate(75deg); } 50% { transform: rotate(-38deg); } }
-      .an-preach-fa { transform-origin: 128px 116px; animation: anPreach 1.7s ease-in-out infinite; }
-      @keyframes anPreach { 0%, 100% { transform: rotate(35deg); } 50% { transform: rotate(-55deg); } }
-
-      /* Tricep Pushdown / Skullcrusher / Overhead / Kickback */
-      .an-tp-fa { transform-origin: 108px 120px; animation: anTp 1.7s ease-in-out infinite; }
-      @keyframes anTp { 0%, 100% { transform: rotate(-36deg); } 50% { transform: rotate(76deg); } }
-      .an-te-fa { transform-origin: 78px 108px; animation: anTe 1.8s ease-in-out infinite; }
-      @keyframes anTe { 0%, 100% { transform: rotate(-100deg); } 50% { transform: rotate(0deg); } }
-      .an-ohe-fa { transform-origin: 118px 48px; animation: anOhe 1.8s ease-in-out infinite; }
-      @keyframes anOhe { 0%, 100% { transform: rotate(-110deg); } 50% { transform: rotate(0deg); } }
-      .an-tkb-fa { transform-origin: 112px 102px; animation: anTkb 1.7s ease-in-out infinite; }
-      @keyframes anTkb { 0%, 100% { transform: rotate(78deg); } 50% { transform: rotate(0deg); } }
-
-      /* Lateral / Front / Rear Delt Raise */
-      .an-lr-l { transform-origin: 98px 82px;  animation: anLrL 1.8s ease-in-out infinite; }
-      .an-lr-r { transform-origin: 142px 82px; animation: anLrR 1.8s ease-in-out infinite; }
-      @keyframes anLrL { 0%, 100% { transform: rotate(12deg); }  50% { transform: rotate(86deg); } }
-      @keyframes anLrR { 0%, 100% { transform: rotate(-12deg); } 50% { transform: rotate(-86deg); } }
-      .an-fr-arm { transform-origin: 116px 82px; animation: anFr 1.8s ease-in-out infinite; }
-      @keyframes anFr { 0%, 100% { transform: rotate(82deg); } 50% { transform: rotate(0deg); } }
-
-      /* Leg Ext / Lying Curl / Seated Curl / Calf / Hip Adduction & Abduction */
-      .an-le-shin { transform-origin: 146px 144px; animation: anLe 1.8s ease-in-out infinite; }
-      @keyframes anLe { 0%, 100% { transform: rotate(78deg); } 50% { transform: rotate(4deg); } }
-      .an-lc-shin { transform-origin: 146px 144px; animation: anLc 1.8s ease-in-out infinite; }
-      @keyframes anLc { 0%, 100% { transform: rotate(6deg); } 50% { transform: rotate(78deg); } }
-      .an-lyc-shin { transform-origin: 142px 144px; animation: anLyc 1.8s ease-in-out infinite; }
-      @keyframes anLyc { 0%, 100% { transform: rotate(0deg); } 50% { transform: rotate(-82deg); } }
-      .an-calf-lift { animation: anCalf 1.5s ease-in-out infinite; }
-      @keyframes anCalf { 0%, 100% { transform: translateY(0px); } 50% { transform: translateY(-10px); } }
-      .an-add-l { transform-origin: 108px 142px; animation: anAddL 1.8s ease-in-out infinite; }
-      .an-add-r { transform-origin: 132px 142px; animation: anAddR 1.8s ease-in-out infinite; }
-      @keyframes anAddL { 0%, 100% { transform: rotate(24deg); }  50% { transform: rotate(2deg); } }
-      @keyframes anAddR { 0%, 100% { transform: rotate(-24deg); } 50% { transform: rotate(-2deg); } }
-      .an-abd-l { transform-origin: 108px 142px; animation: anAbdL 1.8s ease-in-out infinite; }
-      .an-abd-r { transform-origin: 132px 142px; animation: anAbdR 1.8s ease-in-out infinite; }
-      @keyframes anAbdL { 0%, 100% { transform: rotate(2deg); }  50% { transform: rotate(26deg); } }
-      @keyframes anAbdR { 0%, 100% { transform: rotate(-2deg); } 50% { transform: rotate(-26deg); } }
-
-      /* Hip Thrust / Glute Bridge / Kickback */
-      .an-ht-body { transform-origin: 90px 146px; animation: anHt 1.9s ease-in-out infinite; }
-      .an-ht-shin { transform-origin: 168px 204px; animation: anHtShin 1.9s ease-in-out infinite; }
-      @keyframes anHt     { 0%, 100% { transform: rotate(26deg); } 50% { transform: rotate(0deg); } }
-      @keyframes anHtShin { 0%, 100% { transform: rotate(-8deg); } 50% { transform: rotate(0deg); } }
-      .an-gb-body { transform-origin: 76px 194px; animation: anGb 1.9s ease-in-out infinite; }
-      @keyframes anGb { 0%, 100% { transform: rotate(0deg); } 50% { transform: rotate(-22deg); } }
-      .an-kb-leg { transform-origin: 112px 134px; animation: anKb 1.7s ease-in-out infinite; }
-      @keyframes anKb { 0%, 100% { transform: rotate(0deg); } 50% { transform: rotate(45deg); } }
-
-      /* Core: Crunch / Hanging Leg Raise / Lying Leg Raise / Ab Wheel / Plank / Twist */
-      .an-cr-torso { transform-origin: 124px 186px; animation: anCr 1.8s ease-in-out infinite; }
-      @keyframes anCr { 0%, 100% { transform: rotate(-10deg); } 50% { transform: rotate(36deg); } }
-      .an-hlr-leg { transform-origin: 120px 124px; animation: anHlr 1.9s ease-in-out infinite; }
-      @keyframes anHlr { 0%, 100% { transform: rotate(0deg); } 50% { transform: rotate(-82deg); } }
-      .an-llr-leg { transform-origin: 116px 186px; animation: anLlr 1.9s ease-in-out infinite; }
-      @keyframes anLlr { 0%, 100% { transform: rotate(0deg); } 50% { transform: rotate(-76deg); } }
-      .an-abw-arm { transform-origin: 84px 196px; animation: anAbw 2s ease-in-out infinite; }
-      @keyframes anAbw { 0%, 100% { transform: rotate(0deg); } 50% { transform: rotate(28deg); } }
-      .an-pl-body { transform-origin: 186px 182px; animation: anPl 2.4s ease-in-out infinite; }
-      @keyframes anPl { 0%, 100% { transform: rotate(0deg); } 50% { transform: rotate(-1.2deg); } }
-      .an-tw-arm { animation: anTw 1.6s ease-in-out infinite; }
-      @keyframes anTw { 0%, 100% { transform: translateX(-18px); } 50% { transform: translateX(18px); } }
-
-      /* Cardio: Run / Bike / Rower / Jump Rope / KB Swing */
-      .an-cd-l1 { transform-origin: 116px 128px; animation: anCd1 0.8s ease-in-out infinite; }
-      .an-cd-l2 { transform-origin: 116px 128px; animation: anCd2 0.8s ease-in-out infinite; }
-      @keyframes anCd1 { 0%, 100% { transform: rotate(-28deg); } 50% { transform: rotate(28deg); } }
-      @keyframes anCd2 { 0%, 100% { transform: rotate(28deg); }  50% { transform: rotate(-28deg); } }
-      .an-bike-pedal { transform-origin: 126px 168px; animation: anSpin 1.2s linear infinite; }
-      @keyframes anSpin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
-      .an-row-slide { animation: anRower 1.8s ease-in-out infinite; }
-      @keyframes anRower { 0%, 100% { transform: translateX(0px); } 50% { transform: translateX(-24px); } }
-      .an-kbs-arm { transform-origin: 112px 92px; animation: anKbs 1.6s ease-in-out infinite; }
-      @keyframes anKbs { 0%, 100% { transform: rotate(25deg); } 50% { transform: rotate(-70deg); } }
-    </style>
-  `;
-
-  // Exact mapping for every built-in exercise ID -> specific biomechanical rig & equipment
+  // =========================================================================
+  // PATTERN CLASSIFIER FOR ALL 510+ EXERCISES
+  // =========================================================================
   const EXERCISE_RIG_MAP = {
-    // 1. CHEST
+    // Explicit high-priority overrides for special patterns
     'ex-bench': 'bench_bb',
     'ex-incline-bb-bench': 'incline_bb',
     'ex-decline-bb-bench': 'decline_bb',
-    'ex-wide-bb-bench': 'bench_bb',
-    'ex-spoto-press': 'bench_bb',
     'ex-bb-floor-press': 'floor_press',
     'ex-db-bench': 'bench_db',
     'ex-incline-db': 'incline_db',
     'ex-decline-db-bench': 'decline_bb',
-    'ex-neutral-db-bench': 'bench_db',
-    'ex-hex-press': 'bench_db',
     'ex-db-floor-press': 'floor_press',
-    'ex-one-arm-db-bench': 'bench_db',
     'ex-db-fly': 'fly_db',
     'ex-incline-db-fly': 'incline_fly_db',
     'ex-decline-db-fly': 'fly_db',
-    'ex-around-the-world': 'fly_db',
     'ex-cable-fly': 'cable_fly',
     'ex-high-cable-fly': 'cable_fly',
     'ex-low-cable-fly': 'low_cable_fly',
-    'ex-seated-cable-fly': 'pec_deck',
-    'ex-single-arm-cable-fly': 'cable_fly',
-    'ex-cable-chest-press': 'chest_press_mach',
     'ex-pec-deck': 'pec_deck',
     'ex-chest-press-mach': 'chest_press_mach',
-    'ex-iso-chest-press': 'chest_press_mach',
-    'ex-iso-incline-press': 'incline_bb',
-    'ex-iso-decline-press': 'decline_bb',
-    'ex-smith-bench': 'bench_bb',
-    'ex-smith-incline': 'incline_bb',
-    'ex-smith-decline': 'decline_bb',
     'ex-pushup': 'pushup',
-    'ex-weighted-pushup': 'pushup',
-    'ex-incline-pushup': 'pushup',
-    'ex-decline-pushup': 'pushup',
-    'ex-wide-pushup': 'pushup',
-    'ex-kneeling-pushup': 'pushup',
-    'ex-archer-pushup': 'pushup',
-    'ex-clap-pushup': 'pushup',
     'ex-chest-dip': 'dip',
-    'ex-assisted-chest-dip': 'dip',
-    'ex-svend-press': 'chest_press_mach',
-
-    // 2. LATS
     'ex-pullup': 'pullup',
-    'ex-weighted-pullup': 'pullup',
-    'ex-assisted-pullup': 'pullup',
-    'ex-wide-pullup': 'pullup',
-    'ex-neutral-pullup': 'pullup',
-    'ex-chinup': 'pullup',
-    'ex-weighted-chinup': 'pullup',
-    'ex-assisted-chinup': 'pullup',
     'ex-scapular-pullup': 'dead_hang',
     'ex-lat-pulldown': 'pulldown',
-    'ex-close-lat-pulldown': 'pulldown',
-    'ex-rev-lat-pulldown': 'pulldown',
-    'ex-vbar-lat-pulldown': 'pulldown',
-    'ex-single-arm-pulldown': 'pulldown',
-    'ex-kneeling-pulldown': 'pulldown',
-    'ex-mach-lat-pulldown': 'pulldown',
-    'ex-iso-lat-pulldown': 'pulldown',
     'ex-straight-arm-pulldown': 'straight_arm_pd',
-    'ex-rope-straight-pulldown': 'straight_arm_pd',
     'ex-pullover-db': 'pullover_db',
-    'ex-pullover-bb': 'pullover_db',
-    'ex-pullover-mach': 'pullover_db',
-
-    // 3. UPPER BACK
     'ex-bb-row': 'row_bb',
-    'ex-underhand-bb-row': 'row_bb',
-    'ex-pendlay-row': 'row_bb',
-    'ex-seal-row-bb': 'row_incline',
-    'ex-landmine-row': 'tbar_row',
-    'ex-meadows-row': 'row_db',
     'ex-tbar-row': 'tbar_row',
-    'ex-chest-supp-tbar': 'row_incline',
     'ex-one-arm-db-row': 'row_db',
-    'ex-two-arm-db-row': 'row_db',
     'ex-chest-supported-row': 'row_incline',
-    'ex-renegade-row': 'pushup',
-    'ex-gorilla-row': 'row_db',
     'ex-seated-cable-row': 'seated_row',
-    'ex-wide-cable-row': 'seated_row',
-    'ex-single-arm-cable-row': 'seated_row',
-    'ex-machine-row': 'seated_row',
-    'ex-chest-supp-mach-row': 'seated_row',
-    'ex-low-row-mach': 'seated_row',
-    'ex-smith-row': 'row_bb',
     'ex-face-pull': 'face_pull',
-    'ex-band-pull-apart': 'face_pull',
     'ex-inverted-row': 'inverted_row',
-
-    // 4. LOWER BACK
     'ex-deadlift': 'deadlift',
-    'ex-deficit-deadlift': 'deadlift',
-    'ex-paused-deadlift': 'deadlift',
     'ex-back-extension': 'back_ext',
-    'ex-mach-back-ext': 'back_ext',
-    'ex-reverse-hyper': 'back_ext',
-    'ex-superman': 'back_ext',
     'ex-good-morning': 'good_morning',
-    'ex-seated-good-morning': 'good_morning',
-
-    // 5. TRAPS
     'ex-bb-shrug': 'shrug',
-    'ex-behind-back-shrug': 'shrug',
-    'ex-db-shrug': 'shrug',
-    'ex-incline-db-shrug': 'shrug',
-    'ex-trap-bar-shrug': 'shrug',
-    'ex-cable-shrug': 'shrug',
-    'ex-smith-shrug': 'shrug',
     'ex-rack-pull': 'rack_pull',
-
-    // 6. SHOULDERS
     'ex-ohp': 'ohp_bb',
-    'ex-seated-bb-ohp': 'ohp_seated',
-    'ex-push-press': 'ohp_bb',
-    'ex-behind-neck-press': 'ohp_bb',
-    'ex-landmine-press': 'ohp_bb',
-    'ex-z-press': 'ohp_seated',
     'ex-db-shoulder-press': 'ohp_seated',
-    'ex-standing-db-ohp': 'ohp_bb',
-    'ex-one-arm-db-ohp': 'ohp_bb',
-    'ex-arnold-press': 'ohp_seated',
-    'ex-mach-shoulder-press': 'ohp_seated',
-    'ex-iso-shoulder-press': 'ohp_seated',
-    'ex-smith-ohp': 'ohp_seated',
-    'ex-handstand-pushup': 'pushup',
-    'ex-pike-pushup': 'pushup',
     'ex-lat-raise': 'lateral_raise',
-    'ex-seated-lat-raise': 'lateral_raise',
-    'ex-cable-lat-raise': 'lateral_raise',
-    'ex-behind-cable-lat-raise': 'lateral_raise',
-    'ex-mach-lat-raise': 'lateral_raise',
-    'ex-lu-raise': 'lateral_raise',
     'ex-front-raise': 'front_raise',
-    'ex-bb-front-raise': 'front_raise',
-    'ex-cable-front-raise': 'front_raise',
-    'ex-plate-front-raise': 'front_raise',
     'ex-rev-pec-deck': 'rear_delt',
-    'ex-rear-delt-fly': 'rear_delt',
-    'ex-incline-rear-delt': 'rear_delt',
-    'ex-cable-rear-delt-fly': 'face_pull',
     'ex-upright-row': 'upright_row',
-    'ex-bb-upright-row': 'upright_row',
-    'ex-ez-upright-row': 'upright_row',
-    'ex-db-upright-row': 'upright_row',
-    'ex-cable-ext-rot': 'face_pull',
-
-    // 7. BICEPS
     'ex-bb-curl': 'curl_bb',
-    'ex-wide-bb-curl': 'curl_bb',
-    'ex-close-bb-curl': 'curl_bb',
-    'ex-drag-curl': 'curl_bb',
-    'ex-ez-curl': 'curl_bb',
-    'ex-close-ez-curl': 'curl_bb',
     'ex-preacher-curl': 'preacher_curl',
-    'ex-db-preacher-curl': 'preacher_curl',
-    'ex-mach-preacher-curl': 'preacher_curl',
-    'ex-cable-preacher-curl': 'preacher_curl',
-    'ex-spider-curl-ez': 'preacher_curl',
-    'ex-spider-curl-db': 'preacher_curl',
     'ex-db-curl': 'curl_db',
-    'ex-alt-db-curl': 'curl_db',
-    'ex-seated-db-curl': 'incline_curl',
     'ex-incline-db-curl': 'incline_curl',
-    'ex-zottman-curl': 'curl_db',
-    'ex-waiter-curl': 'curl_db',
-    'ex-hammer-curl': 'curl_db',
-    'ex-cross-hammer-curl': 'curl_db',
-    'ex-rope-hammer-curl': 'curl_cable',
     'ex-conc-curl': 'conc_curl',
     'ex-cable-curl': 'curl_cable',
-    'ex-single-cable-curl': 'curl_cable',
-    'ex-bayesian-curl': 'curl_cable',
-    'ex-crucifix-curl': 'curl_cable',
-
-    // 8. TRICEPS
     'ex-tricep-push': 'tricep_pushdown',
-    'ex-tricep-bar-push': 'tricep_pushdown',
-    'ex-tricep-vbar-push': 'tricep_pushdown',
-    'ex-rev-tricep-push': 'tricep_pushdown',
-    'ex-single-tricep-push': 'tricep_pushdown',
     'ex-overhead-cable-ext': 'tricep_overhead',
-    'ex-single-oh-cable-ext': 'tricep_overhead',
     'ex-skullcrusher': 'skullcrusher',
-    'ex-bb-skullcrusher': 'skullcrusher',
-    'ex-db-skullcrusher': 'skullcrusher',
-    'ex-jm-press': 'close_bench',
-    'ex-tate-press': 'skullcrusher',
-    'ex-db-overhead-ext': 'tricep_overhead',
-    'ex-single-db-oh-ext': 'tricep_overhead',
-    'ex-ez-overhead-ext': 'tricep_overhead',
     'ex-db-kickback': 'tricep_kickback',
-    'ex-cable-tricep-kickback': 'tricep_kickback',
     'ex-close-bench': 'close_bench',
-    'ex-diamond-pushup': 'pushup',
-    'ex-tricep-dip': 'dip',
     'ex-bench-dip': 'bench_dip',
-    'ex-assisted-dip': 'dip',
-    'ex-mach-tricep-dip': 'dip',
-    'ex-mach-tricep-ext': 'tricep_pushdown',
-
-    // 9. FOREARMS
     'ex-wrist-curl': 'wrist_curl',
-    'ex-db-wrist-curl': 'wrist_curl',
-    'ex-behind-back-wrist-curl': 'shrug',
-    'ex-rev-wrist-curl': 'wrist_curl',
-    'ex-db-rev-wrist-curl': 'wrist_curl',
-    'ex-rev-curl': 'curl_bb',
-    'ex-bb-rev-curl': 'curl_bb',
-    'ex-db-rev-curl': 'curl_db',
-    'ex-cable-rev-curl': 'curl_cable',
-    'ex-wrist-roller': 'front_raise',
-    'ex-plate-pinch': 'shrug',
     'ex-dead-hang': 'dead_hang',
-
-    // 10. QUADRICEPS
     'ex-squat': 'squat_back',
-    'ex-low-bar-squat': 'squat_back',
-    'ex-paused-squat': 'squat_back',
-    'ex-box-squat': 'squat_back',
-    'ex-safety-bar-squat': 'squat_back',
     'ex-front-squat': 'squat_front',
-    'ex-zercher-squat': 'squat_front',
-    'ex-overhead-squat': 'squat_back',
-    'ex-hack-squat': 'squat_front',
-    'ex-pendulum-squat': 'squat_front',
-    'ex-belt-squat': 'squat_back',
-    'ex-sissy-squat': 'squat_front',
     'ex-leg-press': 'leg_press',
-    'ex-horiz-leg-press': 'leg_press',
-    'ex-single-leg-press': 'leg_press',
     'ex-leg-ext': 'leg_ext',
-    'ex-single-leg-ext': 'leg_ext',
     'ex-goblet-squat': 'goblet_squat',
-    'ex-kb-goblet-squat': 'goblet_squat',
-    'ex-db-squat': 'lunge',
     'ex-bulgarian-split': 'bulgarian_split',
-    'ex-bb-bulgarian-split': 'bulgarian_split',
-    'ex-bw-split-squat': 'lunge',
     'ex-walking-lunge': 'lunge',
-    'ex-bb-walking-lunge': 'lunge',
-    'ex-reverse-lunge-db': 'lunge',
-    'ex-reverse-lunge-bb': 'lunge',
-    'ex-bw-lunge': 'lunge',
-    'ex-db-step-up': 'lunge',
-    'ex-bb-step-up': 'lunge',
-    'ex-pistol-squat': 'goblet_squat',
-    'ex-bw-squat': 'goblet_squat',
-    'ex-jump-squat': 'goblet_squat',
-    'ex-wall-sit': 'goblet_squat',
-    'ex-smith-squat': 'squat_back',
-
-    // 11. HAMSTRINGS
     'ex-rdl': 'rdl',
-    'ex-db-rdl': 'rdl',
-    'ex-single-leg-rdl-db': 'rdl',
-    'ex-smith-rdl': 'rdl',
-    'ex-stiff-dl': 'rdl',
-    'ex-db-stiff-dl': 'rdl',
     'ex-leg-curl': 'seated_leg_curl',
-    'ex-single-seated-leg-curl': 'seated_leg_curl',
     'ex-lying-leg-curl': 'lying_leg_curl',
-    'ex-single-lying-leg-curl': 'lying_leg_curl',
-    'ex-standing-leg-curl': 'kickback',
-    'ex-nordic-curl': 'lying_leg_curl',
-    'ex-ghr': 'back_ext',
-    'ex-ball-leg-curl': 'glute_bridge',
-
-    // 12. GLUTES
     'ex-hip-thrust': 'hip_thrust',
-    'ex-mach-hip-thrust': 'hip_thrust',
-    'ex-smith-hip-thrust': 'hip_thrust',
-    'ex-db-hip-thrust': 'hip_thrust',
-    'ex-single-leg-hip-thrust': 'hip_thrust',
     'ex-glute-bridge': 'glute_bridge',
-    'ex-bb-glute-bridge': 'glute_bridge',
-    'ex-bw-glute-bridge': 'glute_bridge',
-    'ex-frog-pump': 'glute_bridge',
     'ex-cable-kickback': 'kickback',
-    'ex-mach-kickback': 'kickback',
-    'ex-donkey-kick': 'kickback',
-    'ex-cable-pull-through': 'kb_swing',
     'ex-sumo-deadlift': 'sumo_deadlift',
-    'ex-db-sumo-squat': 'sumo_deadlift',
-    'ex-curtsy-lunge': 'lunge',
-
-    // 13. CALVES
     'ex-standing-calf': 'calf_standing',
-    'ex-bb-standing-calf': 'calf_standing',
-    'ex-db-standing-calf': 'calf_standing',
-    'ex-smith-standing-calf': 'calf_standing',
-    'ex-bw-standing-calf': 'calf_standing',
     'ex-seated-calf': 'calf_seated',
-    'ex-bb-seated-calf': 'calf_seated',
     'ex-legpress-calf': 'legpress_calf',
-    'ex-donkey-calf': 'calf_standing',
-    'ex-tibialis-raise': 'calf_standing',
-
-    // 14. ADDUCTORS & ABDUCTORS
     'ex-hip-adduction': 'hip_adduction',
-    'ex-cable-hip-adduction': 'hip_adduction',
-    'ex-copenhagen-plank': 'plank',
-    'ex-lateral-lunge': 'sumo_deadlift',
     'ex-hip-abduction': 'hip_abduction',
-    'ex-cable-hip-abduction': 'hip_abduction',
-    'ex-banded-clamshell': 'hip_abduction',
-
-    // 15. ABDOMINALS
     'ex-cable-crunch': 'cable_crunch',
-    'ex-mach-crunch': 'cable_crunch',
     'ex-hanging-leg-raise': 'hanging_leg_raise',
-    'ex-hanging-knee-raise': 'hanging_leg_raise',
-    'ex-toes-to-bar': 'hanging_leg_raise',
-    'ex-captains-chair-raise': 'hanging_leg_raise',
     'ex-lying-leg-raise': 'lying_leg_raise',
-    'ex-reverse-crunch': 'lying_leg_raise',
-    'ex-dragon-flag': 'lying_leg_raise',
-    'ex-v-up': 'lying_leg_raise',
-    'ex-dead-bug': 'lying_leg_raise',
     'ex-ab-wheel': 'ab_wheel',
-    'ex-bb-rollout': 'ab_wheel',
     'ex-crunch': 'crunch',
-    'ex-situp': 'crunch',
-    'ex-decline-crunch': 'crunch',
-    'ex-bicycle-crunch': 'crunch',
-    'ex-heel-touch': 'crunch',
     'ex-plank': 'plank',
-    'ex-weighted-plank': 'plank',
-    'ex-side-plank': 'plank',
-    'ex-mountain-climber': 'plank',
-    'ex-l-sit': 'dip',
     'ex-russian-twist': 'russian_twist',
-    'ex-bw-russian-twist': 'russian_twist',
-    'ex-cable-woodchop': 'russian_twist',
-    'ex-pallof-press': 'russian_twist',
     'ex-db-side-bend': 'side_bend',
-
-    // 16. CARDIO
     'ex-treadmill': 'treadmill',
-    'ex-incline-walk': 'treadmill',
-    'ex-outdoor-run': 'treadmill',
-    'ex-sprint': 'treadmill',
     'ex-stationary-bike': 'bike',
-    'ex-air-bike': 'bike',
-    'ex-recumbent-bike': 'bike',
     'ex-rowing-mach': 'rowing_mach',
-    'ex-skierg': 'straight_arm_pd',
-    'ex-elliptical': 'treadmill',
     'ex-stairmaster': 'stairmaster',
     'ex-jump-rope': 'jump_rope',
-    'ex-double-unders': 'jump_rope',
-    'ex-jumping-jacks': 'jump_rope',
-    'ex-high-knees': 'stairmaster',
-    'ex-box-jump': 'stairmaster',
-    'ex-battle-ropes': 'kb_swing',
-
-    // 17. FULL BODY
     'ex-kb-swing': 'kb_swing',
-    'ex-single-kb-swing': 'kb_swing',
-    'ex-kb-snatch': 'clean_press',
-    'ex-kb-clean-press': 'clean_press',
-    'ex-trap-dl': 'deadlift',
     'ex-burpee': 'burpee',
-    'ex-devils-press': 'burpee',
     'ex-clean-press': 'clean_press',
-    'ex-power-clean': 'clean_press',
-    'ex-hang-clean': 'clean_press',
-    'ex-bb-snatch': 'clean_press',
-    'ex-db-snatch': 'clean_press',
-    'ex-bb-thruster': 'clean_press',
-    'ex-db-thruster': 'clean_press',
-    'ex-wall-ball': 'clean_press',
-    'ex-med-ball-slam': 'kb_swing',
     'ex-farmer-walk': 'farmer_walk',
-    'ex-trap-farmer-walk': 'farmer_walk',
-    'ex-sled-push': 'treadmill'
+    'ex-shadow-boxing': 'boxing',
+    'ex-heavy-bag': 'boxing',
+    'ex-kickboxing-bag': 'boxing',
+    'ex-swim-freestyle': 'swimming',
+    'ex-swim-breaststroke': 'swimming',
+    'ex-mach-hip-ext': 'kickback',
+    'ex-glute-45-ext': 'back_ext',
+    'ex-iso-leg-ext-hold': 'leg_ext',
+    'ex-cable-leg-ext': 'leg_ext',
+    'ex-band-leg-ext': 'leg_ext',
+    'ex-bird-dog': 'plank',
+    'ex-hollow-body-hold': 'lying_leg_raise',
+    'ex-trx-body-saw': 'ab_wheel',
+    'ex-stir-the-pot': 'plank',
+    'ex-bear-plank': 'plank',
+    'ex-bear-crawl': 'plank',
+    'ex-inchworm': 'pushup',
+    'ex-man-maker': 'burpee',
+    'ex-turkish-getup': 'clean_press',
+    'ex-tire-flip': 'deadlift',
+    'ex-sled-pull': 'seated_row',
+    'ex-sled-sprint': 'treadmill',
+    'ex-trx-atomic-pushup': 'pushup',
+    'ex-skierg': 'straight_arm_pd',
+    'ex-battle-ropes': 'kb_swing',
+    'ex-rot-medball-slam': 'russian_twist',
+    'ex-med-ball-slam': 'kb_swing',
+    'ex-wall-ball': 'clean_press'
   };
 
   function getPattern(ex) {
+    if (!ex) return 'squat_back';
     if (ex.id && EXERCISE_RIG_MAP[ex.id]) return EXERCISE_RIG_MAP[ex.id];
-    const name = (ex.name || '').toLowerCase();
-    const muscle = (ex.muscle || '').toLowerCase();
-    const equip = (ex.equipment || '').toLowerCase();
+    const name = String(ex.name || '').toLowerCase();
+    const muscle = String(ex.muscle || '').toLowerCase();
+    const equip = String(ex.equipment || '').toLowerCase();
+
+    if (/boxing|muay thai|kickbox/.test(name)) return 'boxing';
+    if (/swim/.test(name)) return 'swimming';
     if (/bike|cycling/.test(name)) return 'bike';
     if (/rowing/.test(name)) return 'rowing_mach';
-    if (/jump rope|double under|jumping jack/.test(name)) return 'jump_rope';
-    if (/stair|box jump|high knee/.test(name)) return 'stairmaster';
-    if (muscle === 'cardio' || /treadmill|run|walk|sprint|elliptical|sled/.test(name)) return 'treadmill';
-    if (/burpee|devil/.test(name)) return 'burpee';
-    if (/clean|snatch|thruster|wall ball/.test(name)) return 'clean_press';
-    if (/farmer|carry/.test(name)) return 'farmer_walk';
-    if (/russian twist|woodchop|pallof/.test(name)) return 'russian_twist';
+    if (/jump rope|double under|jumping jack|skater|tuck jump|broad jump/.test(name)) return 'jump_rope';
+    if (/stair|box jump|high knee|ladder|versaclimber|butt kick/.test(name)) return 'stairmaster';
+    if (/burpee|devil|man maker/.test(name)) return 'burpee';
+    if (muscle === 'cardio' || /treadmill|run|walk|sprint|elliptical|arc trainer|sled/.test(name)) return 'treadmill';
+    if (/clean|snatch|thruster|wall ball|turkish/.test(name)) return 'clean_press';
+    if (/farmer|carry|suit/.test(name)) return 'farmer_walk';
+    if (/russian twist|woodchop|pallof|rotation/.test(name)) return 'russian_twist';
     if (/side bend/.test(name)) return 'side_bend';
-    if (/plank|mountain climber/.test(name)) return 'plank';
-    if (/hang/.test(name) && !/leg|knee/.test(name)) return 'dead_hang';
-    if (/ab wheel|rollout/.test(name)) return 'ab_wheel';
-    if (/lying.*leg raise|reverse crunch|dragon flag|v-up|dead bug/.test(name)) return 'lying_leg_raise';
-    if (/leg raise|knee raise|toes to bar/.test(name)) return 'hanging_leg_raise';
+    if (/plank|mountain climber|bird dog|bear crawl|stir the pot/.test(name)) return 'plank';
+    if (/hang/.test(name) && !/leg|knee|wiper|oblique/.test(name)) return 'dead_hang';
+    if (/ab wheel|rollout|body saw|fallout/.test(name)) return 'ab_wheel';
+    if (/lying.*leg raise|reverse crunch|dragon flag|v-up|dead bug|flutter|scissor|wiper|hollow|toe touch/.test(name)) return 'lying_leg_raise';
+    if (/leg raise|knee raise|toes to bar|l-sit/.test(name)) return 'hanging_leg_raise';
     if (/cable crunch|mach.*crunch/.test(name)) return 'cable_crunch';
     if (muscle === 'abdominals' || /crunch|sit-up|situp|heel touch/.test(name)) return 'crunch';
     if (/adduct/.test(name) || muscle === 'adductors') return 'hip_adduction';
@@ -635,26 +209,26 @@ window.IRONLOG_ANIMATOR = (() => {
     if (/hip thrust/.test(name)) return 'hip_thrust';
     if (/glute bridge|frog pump/.test(name)) return 'glute_bridge';
     if (/tricep.*kickback/.test(name) || (muscle === 'triceps' && /kickback/.test(name))) return 'tricep_kickback';
-    if (/kickback|donkey kick/.test(name)) return 'kickback';
-    if (/lying.*curl|nordic/.test(name)) return 'lying_leg_curl';
-    if (/leg curl/.test(name)) return 'seated_leg_curl';
+    if (/kickback|donkey kick|hip ext/.test(name)) return 'kickback';
+    if (/lying.*curl|nordic|slider.*curl|trx.*ham/.test(name)) return 'lying_leg_curl';
+    if (/leg curl|ham.*curl/.test(name)) return 'seated_leg_curl';
     if (/leg ext/.test(name)) return 'leg_ext';
     if (/leg press.*calf/.test(name)) return 'legpress_calf';
     if (/seated.*calf/.test(name)) return 'calf_seated';
     if (/calf|tibialis/.test(name)) return 'calf_standing';
     if (/leg press/.test(name)) return 'leg_press';
     if (/bulgarian/.test(name)) return 'bulgarian_split';
-    if (/lunge|split squat|step up/.test(name)) return 'lunge';
+    if (/lunge|split squat|step up|step-up/.test(name)) return 'lunge';
     if (/goblet|pistol|air squat|jump squat|wall sit/.test(name)) return 'goblet_squat';
-    if (/front squat|zercher|hack squat|pendulum|sissy/.test(name)) return 'squat_front';
+    if (/front squat|zercher|hack squat|pendulum|sissy|v-squat/.test(name)) return 'squat_front';
     if (/sumo/.test(name)) return 'sumo_deadlift';
     if (/squat/.test(name)) return 'squat_back';
     if (/good morning/.test(name)) return 'good_morning';
-    if (/back ext|hyper|superman|ghr/.test(name)) return 'back_ext';
+    if (/back ext|hyper|superman|ghr|roman chair/.test(name)) return 'back_ext';
     if (/rack pull|block pull/.test(name)) return 'rack_pull';
     if (/romanian|rdl|stiff-leg/.test(name)) return 'rdl';
-    if (/deadlift/.test(name)) return 'deadlift';
-    if (/shrug/.test(name)) return 'shrug';
+    if (/deadlift|tire flip/.test(name)) return 'deadlift';
+    if (/shrug|y-raise/.test(name)) return 'shrug';
     if (/floor press/.test(name)) return 'floor_press';
     if (/close-grip.*bench|jm press/.test(name)) return 'close_bench';
     if (/incline.*fly/.test(name)) return 'incline_fly_db';
@@ -664,760 +238,1827 @@ window.IRONLOG_ANIMATOR = (() => {
     if (/low.*cable.*fly/.test(name)) return 'low_cable_fly';
     if (/cable.*fly|crossover/.test(name)) return 'cable_fly';
     if (/fly/.test(name) && muscle === 'chest') return 'fly_db';
-    if (/chest press|svend/.test(name)) return 'chest_press_mach';
-    if (/push up|push-up/.test(name)) return 'pushup';
-    if (/bench press|hex press/.test(name)) return equip === 'dumbbell' ? 'bench_db' : 'bench_bb';
+    if (/chest press|svend|plate pinch|chest pass|landmine chest/.test(name)) return 'chest_press_mach';
+    if (/push up|push-up|inchworm/.test(name)) return 'pushup';
+    if (/bench press|hex press|larsen/.test(name)) return equip === 'dumbbell' ? 'bench_db' : 'bench_bb';
     if (/bench dip/.test(name)) return 'bench_dip';
     if (/dip/.test(name)) return 'dip';
     if (/pull up|pull-up|chin up/.test(name)) return 'pullup';
     if (/pullover/.test(name)) return 'pullover_db';
-    if (/straight-arm/.test(name)) return 'straight_arm_pd';
+    if (/straight-arm|skierg/.test(name)) return 'straight_arm_pd';
     if (/pulldown/.test(name)) return 'pulldown';
     if (/face pull|pull-apart/.test(name)) return 'face_pull';
     if (/t-bar|landmine row/.test(name)) return 'tbar_row';
-    if (/chest-supported|incline.*row|seal row/.test(name)) return 'row_incline';
-    if (/seated.*row|cable row|machine row|low row/.test(name)) return 'seated_row';
-    if (/inverted row/.test(name)) return 'inverted_row';
+    if (/chest-supported|incline.*row|seal row|batwing/.test(name)) return 'row_incline';
+    if (/seated.*row|cable row|machine row|low row|high row|kayak/.test(name)) return 'seated_row';
+    if (/inverted row|trx.*row/.test(name)) return 'inverted_row';
     if (/row/.test(name)) return equip === 'dumbbell' ? 'row_db' : 'row_bb';
-    if (/skullcrusher|tate press/.test(name)) return 'skullcrusher';
-    if (/overhead.*ext/.test(name)) return 'tricep_overhead';
-    if (/pushdown/.test(name) || muscle === 'triceps') return 'tricep_pushdown';
-    if (/wrist curl/.test(name)) return 'wrist_curl';
+    if (/skullcrusher|tate press|lying.*tricep/.test(name)) return 'skullcrusher';
+    if (/overhead.*ext|french press|katana|trx.*tricep|bodyweight.*tricep/.test(name)) return 'tricep_overhead';
+    if (/pushdown|tricep/.test(name) || muscle === 'triceps') return 'tricep_pushdown';
+    if (/wrist|finger|pronation/.test(name) || muscle === 'forearms') return 'wrist_curl';
     if (/concentration/.test(name)) return 'conc_curl';
     if (/incline.*curl|seated.*curl/.test(name)) return 'incline_curl';
     if (/preacher|spider/.test(name)) return 'preacher_curl';
     if (/curl/.test(name) || muscle === 'biceps') return equip === 'cable' ? 'curl_cable' : equip === 'dumbbell' ? 'curl_db' : 'curl_bb';
-    if (/rear delt|reverse/.test(name)) return 'rear_delt';
+    if (/rear delt|reverse.*fly|reverse pec|external.*rot|t-fly/.test(name)) return 'rear_delt';
     if (/front raise/.test(name)) return 'front_raise';
     if (/lateral raise|lu raise/.test(name)) return 'lateral_raise';
     if (/upright row/.test(name)) return 'upright_row';
-    if (/overhead|shoulder press|military|arnold/.test(name) || muscle === 'shoulders') return equip === 'dumbbell' ? 'ohp_seated' : 'ohp_bb';
-    if (/kettlebell swing/.test(name)) return 'kb_swing';
+    if (/overhead|shoulder press|military|arnold|viking|bradford|z press|handstand|pike/.test(name) || muscle === 'shoulders') return equip === 'dumbbell' ? 'ohp_seated' : 'ohp_bb';
+    if (/kettlebell swing|slam|battle rope/.test(name)) return 'kb_swing';
     return 'squat_back';
   }
 
-  function buildScene(pattern) {
-    const F = `<line x1="24" y1="206" x2="216" y2="206" class="an-floor"/>`;
-    switch (pattern) {
-      case 'bench_bb':
-      case 'close_bench':
-      case 'bench_db':
-      case 'floor_press': {
-        const isFloor = pattern === 'floor_press';
-        const weight = pattern === 'bench_db'
-          ? `<rect x="96" y="80" width="16" height="10" rx="3" class="an-plate"/>`
-          : `<circle cx="104" cy="86" r="14" fill="none" stroke="#3b82f6" stroke-width="5"/><circle cx="104" cy="86" r="4" fill="#e2e8f0"/>`;
-        const benchSvg = isFloor
-          ? ''
-          : `<rect x="46" y="152" width="136" height="10" rx="4" class="an-equip"/><line x1="66" y1="162" x2="66" y2="206" class="an-equip" stroke-width="8"/><line x1="162" y1="162" x2="162" y2="206" class="an-equip" stroke-width="8"/>`;
-        const yShift = isFloor ? 50 : 0;
-        return `${F}${benchSvg}
-          <g transform="translate(0, ${yShift})">
-            <circle cx="64" cy="138" r="12" class="an-body"/>
-            <path d="${isFloor ? 'M78 144 L148 144 L168 118 L188 148' : 'M78 144 L148 144 L178 156 L184 204'}" fill="none" stroke="#94a3b8" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
-            <ellipse cx="104" cy="138" rx="14" ry="7" class="an-glow"/>
-            <g class="an-bp-ua">
-              <line x1="104" y1="140" x2="104" y2="114" class="an-limb" stroke-width="10"/>
-              <g class="an-bp-fa">
-                <line x1="104" y1="114" x2="104" y2="86" class="an-limb" stroke-width="8"/>
-                ${weight}
-              </g>
-            </g>
-          </g>`;
+  // =========================================================================
+  // UNIFIED 2-BONE IK BIOMECHANICAL POSE ENGINE (280x280 space, floor y=236)
+  // =========================================================================
+  // Every rig returns standardized anatomy + equipment primitives + muscle highlight + angleCheck + trackPoint + tension
+  function computeRig(pattern, p, exMeta) {
+    const floorY = 236;
+    const eq = String((exMeta && exMeta.equipment) || '').toLowerCase();
+    const isDB = eq === 'dumbbell' || eq === 'kettlebell' || /_db$/.test(pattern);
+    const isCable = eq === 'cable' || /cable|pulldown|pushdown|face_pull|seated_row|straight_arm/.test(pattern);
+
+    // Helper: make simple standard side-view standing/hinged/seated pose
+    // 1. HORIZONTAL PRESSES: bench_bb, close_bench, bench_db, floor_press, incline_bb, incline_db, decline_bb
+    if (['bench_bb', 'close_bench', 'bench_db', 'floor_press', 'incline_bb', 'incline_db', 'decline_bb'].includes(pattern)) {
+      const isFloor = pattern === 'floor_press';
+      const isInc = pattern === 'incline_bb' || pattern === 'incline_db';
+      const isDec = pattern === 'decline_bb';
+      if (isFloor) {
+        const head = { x: 64, y: 218 }, neck = { x: 82, y: 222 }, shoulder = { x: 100, y: 222 };
+        const hip = { x: 168, y: 222 }, knee = { x: 196, y: 194 }, ankle = { x: 218, y: 228 }, foot = { x: 234, y: 232 };
+        const hx = lerp(112, 102, p), hy = lerp(192, 149, p);
+        const arm = solveIK(shoulder.x, shoulder.y, hx, hy, 37, 37, 1);
+        return {
+          view: 'side', floorY, eqType: 'floor_press', isDB,
+          head, neck, shoulder, hip, knee, ankle, foot,
+          elbow: { x: arm.jx, y: arm.jy }, hand: { x: arm.ex, y: arm.ey },
+          trackPoint: { x: arm.ex, y: arm.ey },
+          angleCheck: { a: shoulder, j: { x: arm.jx, y: arm.jy }, b: { x: arm.ex, y: arm.ey } },
+          muscles: [{ type: 'chest', a: shoulder, b: { x: 130, y: 216 } }],
+          tension: 0.3 + 0.7 * (1 - Math.abs(p - 0.18)),
+          phases: ['Dorong', 'Turun']
+        };
       }
-      case 'incline_bb':
-      case 'incline_db': {
-        const weight = pattern === 'incline_db'
-          ? `<rect x="88" y="58" width="16" height="10" rx="3" class="an-plate"/>`
-          : `<circle cx="96" cy="64" r="14" fill="none" stroke="#3b82f6" stroke-width="5"/><circle cx="96" cy="64" r="4" fill="#e2e8f0"/>`;
-        return `${F}
-          <line x1="56" y1="114" x2="128" y2="162" class="an-equip" stroke-width="10"/>
-          <rect x="122" y="158" width="46" height="10" rx="4" class="an-equip"/>
-          <line x1="74" y1="128" x2="74" y2="206" class="an-equip" stroke-width="8"/>
-          <line x1="154" y1="168" x2="154" y2="206" class="an-equip" stroke-width="8"/>
-          <circle cx="68" cy="100" r="12" class="an-body"/>
-          <path d="M80 112 L130 148 L166 156 L176 204" fill="none" stroke="#94a3b8" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
-          <ellipse cx="96" cy="116" rx="12" ry="7" transform="rotate(35 96 116)" class="an-glow"/>
-          <g class="an-ibp-ua">
-            <line x1="96" y1="118" x2="96" y2="92" class="an-limb" stroke-width="10"/>
-            <g class="an-ibp-fa">
-              <line x1="96" y1="92" x2="96" y2="64" class="an-limb" stroke-width="8"/>
-              ${weight}
-            </g>
-          </g>`;
+      if (isInc) {
+        const head = { x: 78, y: 104 }, neck = { x: 91, y: 117 }, shoulder = { x: 103, y: 127 };
+        const hip = { x: 158, y: 170 }, knee = { x: 198, y: 176 }, ankle = { x: 198, y: 226 }, foot = { x: 218, y: 230 };
+        const hx = lerp(124, 114, p), hy = lerp(116, 56, p);
+        const arm = solveIK(shoulder.x, shoulder.y, hx, hy, 36, 36, 1);
+        return {
+          view: 'side', floorY, eqType: 'incline_bench', isDB,
+          head, neck, shoulder, hip, knee, ankle, foot,
+          elbow: { x: arm.jx, y: arm.jy }, hand: { x: arm.ex, y: arm.ey },
+          trackPoint: { x: arm.ex, y: arm.ey },
+          angleCheck: { a: shoulder, j: { x: arm.jx, y: arm.jy }, b: { x: arm.ex, y: arm.ey } },
+          muscles: [{ type: 'chest', a: shoulder, b: { x: 125, y: 139 } }],
+          tension: 0.32 + 0.68 * (1 - Math.abs(p - 0.16)),
+          phases: ['Dorong', 'Turun']
+        };
       }
-      case 'decline_bb':
-        return `${F}
-          <line x1="52" y1="162" x2="138" y2="134" class="an-equip" stroke-width="10"/>
-          <line x1="72" y1="158" x2="72" y2="206" class="an-equip" stroke-width="8"/>
-          <line x1="138" y1="138" x2="138" y2="206" class="an-equip" stroke-width="8"/>
-          <circle cx="60" cy="154" r="11" class="an-body"/>
-          <path d="M74 150 L142 128 L168 158" fill="none" stroke="#94a3b8" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
-          <ellipse cx="106" cy="142" rx="14" ry="7" transform="rotate(-18 106 142)" class="an-glow"/>
-          <g class="an-dbp-ua">
-            <line x1="108" y1="146" x2="108" y2="120" class="an-limb" stroke-width="10"/>
-            <g class="an-dbp-fa">
-              <line x1="108" y1="120" x2="108" y2="92" class="an-limb" stroke-width="8"/>
-              <circle cx="108" cy="92" r="14" fill="none" stroke="#3b82f6" stroke-width="5"/>
-              <circle cx="108" cy="92" r="4" fill="#e2e8f0"/>
-            </g>
-          </g>`;
-      case 'fly_db':
-      case 'incline_fly_db':
-        return `${F}
-          <rect x="94" y="136" width="52" height="10" rx="4" class="an-equip"/>
-          <line x1="120" y1="146" x2="120" y2="206" class="an-equip" stroke-width="10"/>
-          <circle cx="120" cy="68" r="12" class="an-body"/>
-          <rect x="102" y="84" width="36" height="52" rx="10" class="an-body"/>
-          <ellipse cx="120" cy="98" rx="14" ry="8" class="an-glow"/>
-          <g class="an-fly-l">
-            <line x1="104" y1="96" x2="104" y2="46" class="an-limb" stroke-width="9"/>
-            <rect x="96" y="40" width="16" height="9" rx="3" class="an-plate"/>
-          </g>
-          <g class="an-fly-r">
-            <line x1="136" y1="96" x2="136" y2="46" class="an-limb" stroke-width="9"/>
-            <rect x="128" y="40" width="16" height="9" rx="3" class="an-plate"/>
-          </g>`;
-      case 'cable_fly':
-      case 'low_cable_fly':
-        return `${F}
-          <line x1="36" y1="30" x2="36" y2="206" class="an-equip" stroke-width="7"/>
-          <line x1="204" y1="30" x2="204" y2="206" class="an-equip" stroke-width="7"/>
-          <circle cx="120" cy="52" r="12" class="an-body"/>
-          <rect x="102" y="70" width="36" height="66" rx="10" class="an-body"/>
-          <line x1="112" y1="136" x2="106" y2="204" stroke="#94a3b8" stroke-width="12" stroke-linecap="round"/>
-          <line x1="128" y1="136" x2="134" y2="204" stroke="#94a3b8" stroke-width="12" stroke-linecap="round"/>
-          <ellipse cx="120" cy="88" rx="14" ry="8" class="an-glow"/>
-          <g class="an-cf-l">
-            <line x1="102" y1="84" x2="102" y2="136" class="an-limb" stroke-width="9"/>
-            <circle cx="102" cy="138" r="5" class="an-plate"/>
-          </g>
-          <g class="an-cf-r">
-            <line x1="138" y1="84" x2="138" y2="136" class="an-limb" stroke-width="9"/>
-            <circle cx="138" cy="138" r="5" class="an-plate"/>
-          </g>`;
-      case 'pec_deck':
-      case 'chest_press_mach':
-        return `${F}
-          <rect x="74" y="148" width="54" height="10" rx="4" class="an-equip"/>
-          <line x1="76" y1="78" x2="76" y2="206" class="an-equip" stroke-width="10"/>
-          <line x1="112" y1="158" x2="112" y2="206" class="an-equip" stroke-width="8"/>
-          <circle cx="96" cy="70" r="12" class="an-body"/>
-          <path d="M96 86 L96 142 L134 146 L140 204" fill="none" stroke="#94a3b8" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
-          <ellipse cx="104" cy="100" rx="10" ry="10" class="an-glow"/>
-          <g class="an-cp-ua">
-            <line x1="98" y1="98" x2="124" y2="98" class="an-limb" stroke-width="10"/>
-            <g class="an-cp-fa">
-              <line x1="124" y1="98" x2="152" y2="98" class="an-limb" stroke-width="8"/>
-              <line x1="152" y1="84" x2="152" y2="112" class="an-bar" stroke-width="5"/>
-            </g>
-          </g>`;
-      case 'pushup':
-      case 'burpee':
-        return `${F}
-          <g class="an-pu-body">
-            <line x1="68" y1="146" x2="184" y2="196" stroke="#94a3b8" stroke-width="14" stroke-linecap="round"/>
-            <circle cx="54" cy="134" r="11" class="an-body"/>
-            <ellipse cx="88" cy="158" rx="12" ry="6" transform="rotate(24 88 158)" class="an-glow"/>
-          </g>
-          <line x1="76" y1="154" x2="76" y2="204" class="an-limb" stroke-width="9"/>`;
-      case 'dip':
-      case 'bench_dip':
-        return `${F}
-          <line x1="76" y1="106" x2="76" y2="206" class="an-equip" stroke-width="8"/>
-          <line x1="164" y1="106" x2="164" y2="206" class="an-equip" stroke-width="8"/>
-          <line x1="76" y1="106" x2="164" y2="106" class="an-equip" stroke-width="6"/>
-          <g class="an-dip-body">
-            <circle cx="120" cy="54" r="11" class="an-body"/>
-            <rect x="104" y="68" width="32" height="58" rx="10" class="an-body"/>
-            <path d="M110 126 L108 168 M130 126 L132 168" fill="none" stroke="#94a3b8" stroke-width="11" stroke-linecap="round"/>
-            <ellipse cx="120" cy="86" rx="14" ry="8" class="an-glow"/>
-          </g>`;
-      case 'ohp_bb':
-      case 'ohp_seated':
-      case 'clean_press': {
-        const seat = pattern === 'ohp_seated'
-          ? `<rect x="92" y="148" width="56" height="10" rx="4" class="an-equip"/><line x1="120" y1="158" x2="120" y2="206" class="an-equip" stroke-width="8"/>`
-          : `<line x1="112" y1="136" x2="106" y2="204" stroke="#94a3b8" stroke-width="12" stroke-linecap="round"/><line x1="128" y1="136" x2="134" y2="204" stroke="#94a3b8" stroke-width="12" stroke-linecap="round"/>`;
-        return `${F}${seat}
-          <rect x="106" y="76" width="28" height="62" rx="10" class="an-body"/>
-          <circle cx="120" cy="56" r="12" class="an-body"/>
-          <ellipse cx="120" cy="82" rx="18" ry="8" class="an-glow"/>
-          <g class="an-ohp-ua">
-            <line x1="120" y1="82" x2="120" y2="56" class="an-limb" stroke-width="10"/>
-            <g class="an-ohp-fa">
-              <line x1="120" y1="56" x2="120" y2="28" class="an-limb" stroke-width="8"/>
-              <line x1="78" y1="28" x2="162" y2="28" class="an-bar" stroke-width="4"/>
-              <rect x="74" y="16" width="8" height="24" rx="2" class="an-plate"/>
-              <rect x="158" y="16" width="8" height="24" rx="2" class="an-plate"/>
-            </g>
-          </g>`;
+      if (isDec) {
+        const head = { x: 76, y: 174 }, neck = { x: 92, y: 170 }, shoulder = { x: 108, y: 165 };
+        const hip = { x: 172, y: 146 }, knee = { x: 204, y: 158 }, ankle = { x: 200, y: 196 }, foot = { x: 214, y: 198 };
+        const hx = lerp(124, 116, p), hy = lerp(146, 92, p);
+        const arm = solveIK(shoulder.x, shoulder.y, hx, hy, 36, 36, 1);
+        return {
+          view: 'side', floorY, eqType: 'decline_bench', isDB,
+          head, neck, shoulder, hip, knee, ankle, foot,
+          elbow: { x: arm.jx, y: arm.jy }, hand: { x: arm.ex, y: arm.ey },
+          trackPoint: { x: arm.ex, y: arm.ey },
+          angleCheck: { a: shoulder, j: { x: arm.jx, y: arm.jy }, b: { x: arm.ex, y: arm.ey } },
+          muscles: [{ type: 'chest', a: shoulder, b: { x: 136, y: 156 } }],
+          tension: 0.32 + 0.68 * (1 - Math.abs(p - 0.16)),
+          phases: ['Dorong', 'Turun']
+        };
       }
-      case 'squat_back':
-      case 'squat_front':
-      case 'goblet_squat': {
-        const barX = pattern === 'squat_front' || pattern === 'goblet_squat' ? 128 : 112;
-        const wt = pattern === 'goblet_squat'
-          ? `<rect x="122" y="64" width="12" height="18" rx="3" class="an-plate"/>`
-          : `<circle cx="${barX}" cy="64" r="14" fill="none" stroke="#3b82f6" stroke-width="5"/><circle cx="${barX}" cy="64" r="4" fill="#e2e8f0"/>`;
-        return `${F}
-          <line x1="110" y1="204" x2="130" y2="204" stroke="#64748b" stroke-width="7" stroke-linecap="round"/>
-          <g class="an-sq-shin">
-            <line x1="118" y1="204" x2="118" y2="160" stroke="#94a3b8" stroke-width="12" stroke-linecap="round"/>
-            <g class="an-sq-thigh">
-              <line x1="118" y1="160" x2="118" y2="114" stroke="#94a3b8" stroke-width="14" stroke-linecap="round"/>
-              <ellipse cx="118" cy="138" rx="7" ry="16" class="an-glow"/>
-              <g class="an-sq-torso">
-                <line x1="118" y1="114" x2="118" y2="62" stroke="#94a3b8" stroke-width="16" stroke-linecap="round"/>
-                <circle cx="118" cy="44" r="12" class="an-body"/>
-                <line x1="118" y1="68" x2="${barX}" y2="74" class="an-limb" stroke-width="8"/>
-                ${wt}
-              </g>
-            </g>
-          </g>`;
+      // Flat bench
+      const head = { x: 75, y: 149 }, neck = { x: 92, y: 154 }, shoulder = { x: 109, y: 155 };
+      const hip = { x: 175, y: 159 }, knee = { x: 205, y: 174 }, ankle = { x: 203, y: 226 }, foot = { x: 221, y: 230 };
+      const hx = lerp(124, 111, p), hy = lerp(137, 83, p);
+      const arm = solveIK(shoulder.x, shoulder.y, hx, hy, 37, 37, 1);
+      return {
+        view: 'side', floorY, eqType: 'flat_bench', isDB: isDB && pattern !== 'close_bench',
+        head, neck, shoulder, hip, knee, ankle, foot,
+        elbow: { x: arm.jx, y: arm.jy }, hand: { x: arm.ex, y: arm.ey },
+        trackPoint: { x: arm.ex, y: arm.ey },
+        angleCheck: { a: shoulder, j: { x: arm.jx, y: arm.jy }, b: { x: arm.ex, y: arm.ey } },
+        muscles: pattern === 'close_bench'
+          ? [{ type: 'seg', a: shoulder, b: { x: arm.jx, y: arm.jy }, w: 8 }, { type: 'chest', a: shoulder, b: { x: 134, y: 151 } }]
+          : [{ type: 'chest', a: shoulder, b: { x: 136, y: 151 } }],
+        tension: 0.34 + 0.66 * (1 - Math.abs(p - 0.15)),
+        phases: ['Dorong', 'Turun']
+      };
+    }
+
+    // 2. SEATED CHEST PRESS MACHINE
+    if (pattern === 'chest_press_mach') {
+      const hip = { x: 102, y: 162 }, shoulder = { x: 96, y: 104 }, neck = { x: 98, y: 94 }, head = { x: 102, y: 80 };
+      const knee = { x: 148, y: 164 }, ankle = { x: 148, y: 226 }, foot = { x: 168, y: 230 };
+      const hx = lerp(122, 166, p), hy = 104;
+      const arm = solveIK(shoulder.x, shoulder.y, hx, hy, 36, 36, 1);
+      return {
+        view: 'side', floorY, eqType: 'chest_mach', p,
+        head, neck, shoulder, hip, knee, ankle, foot,
+        elbow: { x: arm.jx, y: arm.jy }, hand: { x: arm.ex, y: arm.ey },
+        trackPoint: { x: arm.ex, y: arm.ey },
+        angleCheck: { a: shoulder, j: { x: arm.jx, y: arm.jy }, b: { x: arm.ex, y: arm.ey } },
+        muscles: [{ type: 'chest', a: shoulder, b: { x: 112, y: 112 } }],
+        tension: 0.3 + 0.7 * p,
+        phases: ['Dorong', 'Kembali']
+      };
+    }
+
+    // 3. BILATERAL FRONT VIEW: fly_db, incline_fly_db, cable_fly, low_cable_fly, pec_deck, lateral_raise, hip_adduction, hip_abduction, jump_rope
+    if (['fly_db', 'incline_fly_db', 'cable_fly', 'low_cable_fly', 'pec_deck', 'lateral_raise', 'hip_adduction', 'hip_abduction', 'jump_rope'].includes(pattern)) {
+      if (pattern === 'fly_db' || pattern === 'incline_fly_db' || pattern === 'pec_deck' || pattern === 'cable_fly' || pattern === 'low_cable_fly') {
+        const isCableF = pattern === 'cable_fly' || pattern === 'low_cable_fly';
+        const isLow = pattern === 'low_cable_fly';
+        const shL = { x: 114, y: 98 }, shR = { x: 166, y: 98 };
+        const aL = lerp(isLow ? 2.15 : 2.85, 1.15, p);
+        const aR = lerp(isLow ? 0.99 : 0.29, 1.99, p);
+        const hL = { x: shL.x + Math.cos(aL) * 62, y: shL.y + Math.sin(aL) * (isLow ? 40 : 24) - (isLow ? p * 34 : 0) };
+        const hR = { x: shR.x + Math.cos(aR) * 62, y: shR.y + Math.sin(aR) * (isLow ? 40 : 24) - (isLow ? p * 34 : 0) };
+        const ikL = solveIK(shL.x, shL.y, hL.x, hL.y, 34, 34, -1);
+        const ikR = solveIK(shR.x, shR.y, hR.x, hR.y, 34, 34, 1);
+        return {
+          view: 'front', floorY, eqType: isCableF ? (isLow ? 'cable_dual_low' : 'cable_dual_high') : (pattern === 'pec_deck' ? 'pec_deck' : 'bench_front'),
+          head: { x: 140, y: 68 }, shL, shR, hipL: { x: 122, y: 158 }, hipR: { x: 158, y: 158 },
+          kneeL: { x: 118, y: 194 }, kneeR: { x: 162, y: 194 }, ankL: { x: 116, y: 228 }, ankR: { x: 164, y: 228 },
+          elbL: { x: ikL.jx, y: ikL.jy }, elbR: { x: ikR.jx, y: ikR.jy },
+          handL: { x: ikL.ex, y: ikL.ey }, handR: { x: ikR.ex, y: ikR.ey },
+          trackPoint: { x: ikR.ex, y: ikR.ey },
+          angleCheck: { a: shR, j: { x: ikR.jx, y: ikR.jy }, b: { x: ikR.ex, y: ikR.ey } },
+          muscles: [{ type: 'chest_front', x: 140, y: 108, rx: 24, ry: 12 }],
+          tension: 0.25 + 0.75 * p,
+          phases: ['Squeeze', 'Buka']
+        };
       }
-      case 'leg_press':
-      case 'legpress_calf':
-        return `${F}
-          <line x1="54" y1="184" x2="188" y2="96" class="an-equip" stroke-width="8"/>
-          <line x1="66" y1="178" x2="66" y2="206" class="an-equip" stroke-width="8"/>
-          <line x1="168" y1="110" x2="168" y2="206" class="an-equip" stroke-width="8"/>
-          <circle cx="56" cy="146" r="11" class="an-body"/>
-          <line x1="66" y1="154" x2="90" y2="166" stroke="#94a3b8" stroke-width="14" stroke-linecap="round"/>
-          <g class="an-lp-thigh">
-            <line x1="90" y1="166" x2="132" y2="136" stroke="#94a3b8" stroke-width="13" stroke-linecap="round"/>
-            <ellipse cx="112" cy="150" rx="14" ry="7" transform="rotate(-35 112 150)" class="an-glow"/>
-            <g class="an-lp-shin">
-              <line x1="132" y1="136" x2="168" y2="98" class="an-limb" stroke-width="11"/>
-              <rect x="162" y="76" width="12" height="36" rx="3" transform="rotate(-35 168 94)" class="an-plate"/>
-            </g>
-          </g>`;
-      case 'lunge':
-      case 'bulgarian_split': {
-        const rearBench = pattern === 'bulgarian_split'
-          ? `<rect x="44" y="164" width="40" height="10" rx="4" class="an-equip"/><line x1="64" y1="174" x2="64" y2="206" class="an-equip" stroke-width="8"/>`
-          : '';
-        return `${F}${rearBench}
-          <g class="an-lng-body">
-            <circle cx="128" cy="48" r="12" class="an-body"/>
-            <rect x="114" y="64" width="28" height="58" rx="10" class="an-body"/>
-            <path d="M128 122 L154 158 L154 198" fill="none" stroke="#cbd5e1" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
-            <path d="${pattern === 'bulgarian_split' ? 'M120 122 L80 158' : 'M120 122 L88 164 L76 198'}" fill="none" stroke="#94a3b8" stroke-width="11" stroke-linecap="round"/>
-            <ellipse cx="144" cy="142" rx="7" ry="14" transform="rotate(-30 144 142)" class="an-glow"/>
-          </g>`;
+      if (pattern === 'lateral_raise') {
+        const shL = { x: 114, y: 94 }, shR = { x: 166, y: 94 };
+        const ang = lerp(1.42, 0.04, p);
+        const hL = { x: shL.x - Math.cos(ang) * 64, y: shL.y + Math.sin(ang) * 64 };
+        const hR = { x: shR.x + Math.cos(ang) * 64, y: shR.y + Math.sin(ang) * 64 };
+        const ikL = solveIK(shL.x, shL.y, hL.x, hL.y, 34, 33, 1);
+        const ikR = solveIK(shR.x, shR.y, hR.x, hR.y, 34, 33, -1);
+        return {
+          view: 'front', floorY, eqType: 'dumbbells_front',
+          head: { x: 140, y: 66 }, shL, shR, hipL: { x: 124, y: 150 }, hipR: { x: 156, y: 150 },
+          kneeL: { x: 122, y: 190 }, kneeR: { x: 158, y: 190 }, ankL: { x: 120, y: 228 }, ankR: { x: 160, y: 228 },
+          elbL: { x: ikL.jx, y: ikL.jy }, elbR: { x: ikR.jx, y: ikR.jy },
+          handL: { x: ikL.ex, y: ikL.ey }, handR: { x: ikR.ex, y: ikR.ey },
+          trackPoint: { x: ikR.ex, y: ikR.ey },
+          angleCheck: { a: { x: 166, y: 150 }, j: shR, b: { x: ikR.jx, y: ikR.jy } },
+          muscles: [{ type: 'circle', x: shL.x - 4, y: shL.y, r: 9 }, { type: 'circle', x: shR.x + 4, y: shR.y, r: 9 }],
+          tension: 0.22 + 0.78 * p,
+          phases: ['Angkat', 'Turun']
+        };
       }
-      case 'deadlift':
-      case 'sumo_deadlift':
-      case 'rdl':
-      case 'rack_pull':
-      case 'good_morning':
-        return `${F}
-          <line x1="102" y1="204" x2="124" y2="204" stroke="#64748b" stroke-width="7" stroke-linecap="round"/>
-          <g class="an-dl-shin">
-            <line x1="110" y1="204" x2="110" y2="160" stroke="#94a3b8" stroke-width="12" stroke-linecap="round"/>
-            <g class="an-dl-thigh">
-              <line x1="110" y1="160" x2="110" y2="114" stroke="#94a3b8" stroke-width="14" stroke-linecap="round"/>
-              <ellipse cx="107" cy="136" rx="6" ry="15" class="an-glow"/>
-              <g class="an-dl-torso">
-                <line x1="110" y1="114" x2="110" y2="60" stroke="#94a3b8" stroke-width="16" stroke-linecap="round"/>
-                <line x1="106" y1="86" x2="106" y2="112" class="an-glow-s" stroke-width="6"/>
-                <circle cx="110" cy="42" r="12" class="an-body"/>
-                ${pattern === 'good_morning' ? `<circle cx="106" cy="62" r="13" fill="none" stroke="#3b82f6" stroke-width="5"/>` : `
-                <g class="an-dl-arm">
-                  <line x1="110" y1="64" x2="110" y2="122" class="an-limb" stroke-width="9"/>
-                  <circle cx="110" cy="126" r="16" fill="none" stroke="#3b82f6" stroke-width="5"/>
-                  <circle cx="110" cy="126" r="4" fill="#e2e8f0"/>
-                </g>`}
-              </g>
-            </g>
-          </g>`;
-      case 'back_ext':
-        return `${F}
-          <line x1="80" y1="164" x2="120" y2="138" class="an-equip" stroke-width="10"/>
-          <line x1="104" y1="150" x2="104" y2="206" class="an-equip" stroke-width="8"/>
-          <line x1="74" y1="178" x2="114" y2="138" stroke="#94a3b8" stroke-width="13" stroke-linecap="round"/>
-          <g class="an-be-torso">
-            <line x1="114" y1="138" x2="158" y2="94" stroke="#94a3b8" stroke-width="15" stroke-linecap="round"/>
-            <line x1="122" y1="128" x2="142" y2="108" class="an-glow-s" stroke-width="6"/>
-            <circle cx="170" cy="82" r="11" class="an-body"/>
-          </g>`;
-      case 'row_bb':
-      case 'tbar_row':
-      case 'row_db':
-      case 'row_incline': {
-        const bench = pattern === 'row_incline'
-          ? `<line x1="88" y1="136" x2="144" y2="94" class="an-equip" stroke-width="10"/><line x1="116" y1="116" x2="116" y2="206" class="an-equip" stroke-width="8"/>`
-          : '';
-        const wt = pattern === 'row_db' || pattern === 'row_incline'
-          ? `<rect x="128" y="150" width="16" height="9" rx="3" class="an-plate"/>`
-          : `<circle cx="136" cy="156" r="14" fill="none" stroke="#3b82f6" stroke-width="5"/><circle cx="136" cy="156" r="4" fill="#e2e8f0"/>`;
-        return `${F}${bench}
-          <path d="M98 204 L94 162 L98 122 L136 90" fill="none" stroke="#94a3b8" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
-          <circle cx="150" cy="76" r="12" class="an-body"/>
-          <ellipse cx="118" cy="100" rx="14" ry="7" transform="rotate(-38 118 100)" class="an-glow"/>
-          <g class="an-row-ua">
-            <line x1="136" y1="90" x2="136" y2="122" class="an-limb" stroke-width="10"/>
-            <g class="an-row-fa">
-              <line x1="136" y1="122" x2="136" y2="152" class="an-limb" stroke-width="8"/>
-              ${wt}
-            </g>
-          </g>`;
+      if (pattern === 'hip_adduction' || pattern === 'hip_abduction') {
+        const isAdd = pattern === 'hip_adduction';
+        const spread = isAdd ? lerp(50, 12, p) : lerp(14, 52, p);
+        return {
+          view: 'front', floorY, eqType: 'hip_mach',
+          head: { x: 140, y: 74 }, shL: { x: 118, y: 102 }, shR: { x: 162, y: 102 },
+          hipL: { x: 124, y: 156 }, hipR: { x: 156, y: 156 },
+          elbL: { x: 108, y: 132 }, elbR: { x: 172, y: 132 },
+          handL: { x: 106, y: 158 }, handR: { x: 174, y: 158 },
+          kneeL: { x: 140 - spread, y: 186 }, kneeR: { x: 140 + spread, y: 186 },
+          ankL: { x: 140 - spread * 0.9, y: 226 }, ankR: { x: 140 + spread * 0.9, y: 226 },
+          trackPoint: { x: 140 + spread, y: 186 },
+          angleCheck: { a: { x: 140, y: 156 }, j: { x: 156, y: 156 }, b: { x: 140 + spread, y: 186 } },
+          muscles: [{ type: 'seg', a: { x: 124, y: 156 }, b: { x: 140 - spread, y: 186 }, w: 8 }, { type: 'seg', a: { x: 156, y: 156 }, b: { x: 140 + spread, y: 186 }, w: 8 }],
+          tension: 0.25 + 0.75 * p,
+          phases: [isAdd ? 'Rapatkan' : 'Buka', isAdd ? 'Buka' : 'Rapatkan']
+        };
       }
-      case 'seated_row':
-      case 'face_pull': {
-        const isFP = pattern === 'face_pull';
-        const yOff = isFP ? -20 : 0;
-        return `${F}
-          <line x1="194" y1="30" x2="194" y2="206" class="an-equip" stroke-width="8"/>
-          ${isFP ? '' : '<rect x="64" y="148" width="60" height="10" rx="4" class="an-equip"/><line x1="94" y1="158" x2="94" y2="206" class="an-equip" stroke-width="8"/>'}
-          <path d="${isFP ? 'M88 204 L96 142 L96 84' : 'M148 152 L96 142 L96 84'}" fill="none" stroke="#94a3b8" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
-          <circle cx="96" cy="64" r="12" class="an-body"/>
-          <ellipse cx="94" cy="106" rx="7" ry="14" class="an-glow"/>
-          <line x1="156" y1="${104 + yOff}" x2="194" y2="${104 + yOff}" stroke="#475569" stroke-width="2" stroke-dasharray="4 3"/>
-          <g class="an-sr-ua" style="transform-origin:96px ${104 + yOff}px">
-            <line x1="96" y1="${104 + yOff}" x2="126" y2="${104 + yOff}" class="an-limb" stroke-width="10"/>
-            <g class="an-sr-fa" style="transform-origin:126px ${104 + yOff}px">
-              <line x1="126" y1="${104 + yOff}" x2="156" y2="${104 + yOff}" class="an-limb" stroke-width="8"/>
-              <rect x="152" y="${96 + yOff}" width="8" height="16" rx="2" class="an-plate"/>
-            </g>
-          </g>`;
+      // jump_rope
+      const hop = Math.sin(p * Math.PI) * 16;
+      const ropeY = lerp(234, 34, p);
+      return {
+        view: 'front', floorY, eqType: 'jump_rope', ropeY,
+        head: { x: 140, y: 66 - hop }, shL: { x: 118, y: 94 - hop }, shR: { x: 162, y: 94 - hop },
+        hipL: { x: 126, y: 148 - hop }, hipR: { x: 154, y: 148 - hop },
+        elbL: { x: 102, y: 126 - hop }, elbR: { x: 178, y: 126 - hop },
+        handL: { x: 92, y: 140 - hop }, handR: { x: 188, y: 140 - hop },
+        kneeL: { x: 124, y: 186 - hop * 0.85 }, kneeR: { x: 156, y: 186 - hop * 0.85 },
+        ankL: { x: 124, y: 226 - hop }, ankR: { x: 156, y: 226 - hop },
+        trackPoint: { x: 188, y: 140 - hop },
+        muscles: [{ type: 'seg', a: { x: 124, y: 186 - hop * 0.85 }, b: { x: 124, y: 226 - hop }, w: 7 }, { type: 'seg', a: { x: 156, y: 186 - hop * 0.85 }, b: { x: 156, y: 226 - hop }, w: 7 }],
+        tension: 0.35 + 0.65 * Math.sin(p * Math.PI),
+        phases: ['Lompat', 'Mendarat']
+      };
+    }
+
+    // 4. PUSH UP
+    if (pattern === 'pushup') {
+      const ankle = { x: 214, y: 226 }, foot = { x: 220, y: 232 };
+      const hand = { x: 90, y: 230 };
+      const ang = lerp(0.14, 0.42, p); // rad up from floor at toe
+      const hip = { x: ankle.x - Math.cos(ang) * 76, y: ankle.y - Math.sin(ang) * 76 };
+      const shoulder = { x: hip.x - Math.cos(ang) * 56, y: hip.y - Math.sin(ang) * 56 };
+      const neck = { x: shoulder.x - Math.cos(ang) * 9, y: shoulder.y - Math.sin(ang) * 9 };
+      const head = { x: neck.x - Math.cos(ang) * 14, y: neck.y - Math.sin(ang) * 14 };
+      const knee = { x: lerp(ankle.x, hip.x, 0.5), y: lerp(ankle.y, hip.y, 0.5) };
+      const arm = solveIK(shoulder.x, shoulder.y, hand.x, hand.y, 35, 34, -1);
+      return {
+        view: 'side', floorY, eqType: 'floor',
+        head, neck, shoulder, hip, knee, ankle, foot,
+        elbow: { x: arm.jx, y: arm.jy }, hand: { x: arm.ex, y: arm.ey },
+        trackPoint: shoulder,
+        angleCheck: { a: shoulder, j: { x: arm.jx, y: arm.jy }, b: { x: arm.ex, y: arm.ey } },
+        muscles: [{ type: 'chest', a: shoulder, b: { x: shoulder.x + 22, y: shoulder.y + 10 } }],
+        tension: 0.3 + 0.7 * (1 - p),
+        phases: ['Dorong', 'Turun']
+      };
+    }
+
+    // 5. DIP & BENCH DIP
+    if (pattern === 'dip' || pattern === 'bench_dip') {
+      const isBench = pattern === 'bench_dip';
+      if (isBench) {
+        const hand = { x: 102, y: 164 };
+        const dy = lerp(26, 0, p);
+        const shoulder = { x: 118, y: 122 + dy }, neck = { x: 120, y: 112 + dy }, head = { x: 122, y: 98 + dy };
+        const hip = { x: 136, y: 174 + dy }, knee = { x: 178, y: 196 }, ankle = { x: 214, y: 228 }, foot = { x: 222, y: 220 };
+        const arm = solveIK(shoulder.x, shoulder.y, hand.x, hand.y, 33, 32, 1);
+        return {
+          view: 'side', floorY, eqType: 'bench_dip',
+          head, neck, shoulder, hip, knee, ankle, foot,
+          elbow: { x: arm.jx, y: arm.jy }, hand: { x: arm.ex, y: arm.ey },
+          trackPoint: shoulder,
+          angleCheck: { a: shoulder, j: { x: arm.jx, y: arm.jy }, b: { x: arm.ex, y: arm.ey } },
+          muscles: [{ type: 'seg', a: shoulder, b: { x: arm.jx, y: arm.jy }, w: 8 }],
+          tension: 0.3 + 0.7 * (1 - p),
+          phases: ['Dorong', 'Turun']
+        };
       }
-      case 'inverted_row':
-        return `${F}
-          <line x1="76" y1="110" x2="76" y2="206" class="an-equip" stroke-width="7"/>
-          <line x1="66" y1="110" x2="132" y2="110" class="an-bar" stroke-width="5"/>
-          <g class="an-gb-body">
-            <line x1="76" y1="156" x2="180" y2="202" stroke="#94a3b8" stroke-width="14" stroke-linecap="round"/>
-            <circle cx="60" cy="148" r="11" class="an-body"/>
-            <ellipse cx="102" cy="166" rx="14" ry="7" transform="rotate(24 102 166)" class="an-glow"/>
-          </g>
-          <line x1="88" y1="112" x2="88" y2="154" class="an-limb" stroke-width="9"/>`;
-      case 'pullup':
-      case 'dead_hang': {
-        const cls = pattern === 'dead_hang' ? '' : 'an-pullup-body';
-        return `${F}
-          <line x1="66" y1="32" x2="66" y2="206" class="an-equip" stroke-width="7"/>
-          <line x1="174" y1="32" x2="174" y2="206" class="an-equip" stroke-width="7"/>
-          <line x1="66" y1="32" x2="174" y2="32" class="an-bar" stroke-width="5"/>
-          <g class="${cls}">
-            <circle cx="120" cy="64" r="11" class="an-body"/>
-            <rect x="104" y="78" width="32" height="54" rx="10" class="an-body"/>
-            <path d="M110 132 L110 170 M130 132 L130 170" fill="none" stroke="#94a3b8" stroke-width="11" stroke-linecap="round"/>
-            <path d="M104 84 L90 34 M136 84 L150 34" fill="none" stroke="#cbd5e1" stroke-width="9" stroke-linecap="round"/>
-            <ellipse cx="106" cy="100" rx="6" ry="14" class="an-glow"/>
-            <ellipse cx="134" cy="100" rx="6" ry="14" class="an-glow"/>
-          </g>`;
+      const hand = { x: 136, y: 130 };
+      const dy = lerp(34, 0, p);
+      const shoulder = { x: 142, y: 78 + dy }, neck = { x: 146, y: 68 + dy }, head = { x: 150, y: 55 + dy };
+      const hip = { x: 130, y: 134 + dy }, knee = { x: 134, y: 180 + dy }, ankle = { x: 118, y: 212 + dy }, foot = { x: 112, y: 216 + dy };
+      const arm = solveIK(shoulder.x, shoulder.y, hand.x, hand.y, 34, 34, 1);
+      return {
+        view: 'side', floorY, eqType: 'dip_bars',
+        head, neck, shoulder, hip, knee, ankle, foot,
+        elbow: { x: arm.jx, y: arm.jy }, hand: { x: arm.ex, y: arm.ey },
+        trackPoint: shoulder,
+        angleCheck: { a: shoulder, j: { x: arm.jx, y: arm.jy }, b: { x: arm.ex, y: arm.ey } },
+        muscles: [{ type: 'chest', a: shoulder, b: { x: shoulder.x + 6, y: shoulder.y + 22 } }, { type: 'seg', a: shoulder, b: { x: arm.jx, y: arm.jy }, w: 7 }],
+        tension: 0.3 + 0.7 * (1 - p),
+        phases: ['Dorong', 'Turun']
+      };
+    }
+
+    // 6. PULL UP & DEAD HANG
+    if (pattern === 'pullup' || pattern === 'dead_hang') {
+      const hand = { x: 140, y: 36 };
+      const lift = pattern === 'dead_hang' ? lerp(0, 7, p) : lerp(0, 44, p);
+      const shoulder = { x: 138, y: 100 - lift }, neck = { x: 140, y: 90 - lift }, head = { x: 142, y: 76 - lift };
+      const hip = { x: 136, y: 156 - lift }, knee = { x: 142, y: 198 - lift }, ankle = { x: 132, y: 224 - lift * 0.7 }, foot = { x: 144, y: 228 - lift * 0.7 };
+      const arm = solveIK(shoulder.x, shoulder.y, hand.x, hand.y, 35, 34, -1);
+      return {
+        view: 'side', floorY, eqType: 'pullup_bar',
+        head, neck, shoulder, hip, knee, ankle, foot,
+        elbow: { x: arm.jx, y: arm.jy }, hand: { x: arm.ex, y: arm.ey },
+        trackPoint: shoulder,
+        angleCheck: { a: shoulder, j: { x: arm.jx, y: arm.jy }, b: { x: arm.ex, y: arm.ey } },
+        muscles: [{ type: 'lat', a: { x: shoulder.x - 4, y: shoulder.y + 8 }, b: { x: hip.x - 4, y: hip.y - 10 } }],
+        tension: 0.3 + 0.7 * p,
+        phases: ['Tarik', 'Turun']
+      };
+    }
+
+    // 7. LAT PULLDOWN
+    if (pattern === 'pulldown') {
+      const hip = { x: 112, y: 162 }, knee = { x: 152, y: 164 }, ankle = { x: 150, y: 226 }, foot = { x: 170, y: 230 };
+      const torsoA = lerp(0.08, -0.22, p);
+      const shoulder = { x: hip.x + Math.sin(torsoA) * 58, y: hip.y - Math.cos(torsoA) * 58 };
+      const neck = { x: shoulder.x + Math.sin(torsoA * 0.7) * 8, y: shoulder.y - Math.cos(torsoA * 0.7) * 8 };
+      const head = { x: neck.x + Math.sin(torsoA * 0.5) * 14, y: neck.y - Math.cos(torsoA * 0.5) * 14 };
+      const pulley = { x: 142, y: 28 };
+      const hx = lerp(138, 126, p), hy = lerp(45, 110, p);
+      const arm = solveIK(shoulder.x, shoulder.y, hx, hy, 35, 34, 1);
+      return {
+        view: 'side', floorY, eqType: 'pulldown', p, pulley,
+        head, neck, shoulder, hip, knee, ankle, foot,
+        elbow: { x: arm.jx, y: arm.jy }, hand: { x: arm.ex, y: arm.ey },
+        trackPoint: { x: arm.ex, y: arm.ey },
+        angleCheck: { a: shoulder, j: { x: arm.jx, y: arm.jy }, b: { x: arm.ex, y: arm.ey } },
+        muscles: [{ type: 'lat', a: { x: shoulder.x - 5, y: shoulder.y + 8 }, b: { x: hip.x - 4, y: hip.y - 12 } }],
+        tension: 0.25 + 0.75 * p,
+        phases: ['Tarik', 'Lepas']
+      };
+    }
+
+    // 8. STRAIGHT-ARM PULLDOWN & PULLOVER
+    if (pattern === 'straight_arm_pd' || pattern === 'pullover_db') {
+      if (pattern === 'pullover_db') {
+        const head = { x: 86, y: 149 }, neck = { x: 100, y: 154 }, shoulder = { x: 114, y: 156 };
+        const hip = { x: 176, y: 159 }, knee = { x: 204, y: 174 }, ankle = { x: 202, y: 226 }, foot = { x: 220, y: 230 };
+        const a = lerp(-2.75, -1.42, p);
+        const hx = shoulder.x + Math.cos(a) * 66, hy = shoulder.y + Math.sin(a) * 66;
+        const arm = solveIK(shoulder.x, shoulder.y, hx, hy, 35, 34, -1);
+        return {
+          view: 'side', floorY, eqType: 'flat_bench', isDB: true,
+          head, neck, shoulder, hip, knee, ankle, foot,
+          elbow: { x: arm.jx, y: arm.jy }, hand: { x: arm.ex, y: arm.ey },
+          trackPoint: { x: arm.ex, y: arm.ey },
+          angleCheck: { a: hip, j: shoulder, b: { x: arm.jx, y: arm.jy } },
+          muscles: [{ type: 'lat', a: shoulder, b: { x: 148, y: 158 } }],
+          tension: 0.28 + 0.72 * p,
+          phases: ['Tarik', 'Regang']
+        };
       }
-      case 'pulldown':
-        return `${F}
-          <rect x="86" y="158" width="68" height="10" rx="4" class="an-equip"/>
-          <line x1="120" y1="168" x2="120" y2="206" class="an-equip" stroke-width="8"/>
-          <line x1="120" y1="18" x2="120" y2="80" stroke="#475569" stroke-width="3" class="an-pd-cable"/>
-          <rect x="104" y="102" width="32" height="56" rx="10" class="an-body"/>
-          <circle cx="120" cy="84" r="12" class="an-body"/>
-          <ellipse cx="106" cy="124" rx="6" ry="14" class="an-glow"/>
-          <ellipse cx="134" cy="124" rx="6" ry="14" class="an-glow"/>
-          <g class="an-pd-ua">
-            <line x1="120" y1="104" x2="120" y2="76" class="an-limb" stroke-width="10"/>
-            <g class="an-pd-fa">
-              <line x1="120" y1="76" x2="120" y2="48" class="an-limb" stroke-width="8"/>
-              <line x1="76" y1="48" x2="164" y2="48" class="an-bar" stroke-width="5"/>
-            </g>
-          </g>`;
-      case 'straight_arm_pd':
-        return `${F}
-          <line x1="176" y1="24" x2="176" y2="206" class="an-equip" stroke-width="8"/>
-          <circle cx="96" cy="54" r="12" class="an-body"/>
-          <path d="M98 70 L94 138 L88 204 M94 138 L104 204" fill="none" stroke="#94a3b8" stroke-width="14" stroke-linecap="round"/>
-          <ellipse cx="94" cy="104" rx="6" ry="14" class="an-glow"/>
-          <g class="an-sap-arm">
-            <line x1="100" y1="84" x2="148" y2="84" class="an-limb" stroke-width="9"/>
-            <rect x="144" y="78" width="10" height="12" rx="3" class="an-plate"/>
-          </g>`;
-      case 'pullover_db':
-        return `${F}
-          <rect x="52" y="152" width="128" height="10" rx="4" class="an-equip"/>
-          <line x1="72" y1="162" x2="72" y2="206" class="an-equip" stroke-width="8"/>
-          <line x1="158" y1="162" x2="158" y2="206" class="an-equip" stroke-width="8"/>
-          <circle cx="64" cy="138" r="11" class="an-body"/>
-          <path d="M76 144 L146 144 L176 156 L182 204" fill="none" stroke="#94a3b8" stroke-width="14" stroke-linecap="round"/>
-          <ellipse cx="104" cy="140" rx="14" ry="7" class="an-glow"/>
-          <g class="an-po-arm">
-            <line x1="96" y1="140" x2="96" y2="86" class="an-limb" stroke-width="9"/>
-            <rect x="88" y="80" width="16" height="10" rx="3" class="an-plate"/>
-          </g>`;
-      case 'shrug':
-      case 'farmer_walk':
-      case 'side_bend':
-        return `${F}
-          <line x1="110" y1="136" x2="106" y2="204" stroke="#94a3b8" stroke-width="12" stroke-linecap="round"/>
-          <line x1="130" y1="136" x2="134" y2="204" stroke="#94a3b8" stroke-width="12" stroke-linecap="round"/>
-          <rect x="102" y="72" width="36" height="66" rx="12" class="an-body"/>
-          <circle cx="120" cy="52" r="12" class="an-body"/>
-          <g class="an-shrug">
-            <ellipse cx="106" cy="72" rx="10" ry="6" class="an-glow"/>
-            <ellipse cx="134" cy="72" rx="10" ry="6" class="an-glow"/>
-            <line x1="98" y1="80" x2="96" y2="142" class="an-limb" stroke-width="9"/>
-            <line x1="142" y1="80" x2="144" y2="142" class="an-limb" stroke-width="9"/>
-            <rect x="88" y="140" width="16" height="10" rx="3" class="an-plate"/>
-            <rect x="136" y="140" width="16" height="10" rx="3" class="an-plate"/>
-          </g>`;
-      case 'curl_bb':
-      case 'curl_db':
-      case 'incline_curl':
-      case 'conc_curl':
-      case 'wrist_curl':
-      case 'curl_cable': {
-        const cable = pattern === 'curl_cable'
-          ? `<line x1="184" y1="40" x2="184" y2="206" class="an-equip" stroke-width="8"/><line x1="158" y1="196" x2="184" y2="196" stroke="#475569" stroke-width="2" stroke-dasharray="4 3"/>`
-          : '';
-        const wt = pattern === 'curl_bb' || pattern === 'wrist_curl'
-          ? `<circle cx="162" cy="120" r="12" fill="none" stroke="#3b82f6" stroke-width="4"/><circle cx="162" cy="120" r="3" fill="#e2e8f0"/>`
-          : `<rect x="157" y="108" width="10" height="24" rx="3" class="an-plate"/>`;
-        return `${F}${cable}
-          <circle cx="114" cy="52" r="12" class="an-body"/>
-          <path d="M114 68 L114 138 L104 204 M114 138 L124 204" fill="none" stroke="#94a3b8" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
-          <line x1="116" y1="82" x2="124" y2="120" stroke="#94a3b8" stroke-width="11" stroke-linecap="round"/>
-          <ellipse cx="122" cy="100" rx="6" ry="11" class="an-glow"/>
-          <g class="an-curl-fa">
-            <line x1="124" y1="120" x2="162" y2="120" class="an-limb" stroke-width="9"/>
-            ${wt}
-          </g>`;
+      const ankle = { x: 116, y: 226 }, foot = { x: 136, y: 230 }, knee = { x: 122, y: 178 }, hip = { x: 108, y: 132 };
+      const shoulder = { x: 132, y: 80 }, neck = { x: 138, y: 72 }, head = { x: 145, y: 60 };
+      const pulley = { x: 204, y: 36 };
+      const a = lerp(-0.35, 1.32, p);
+      const hx = shoulder.x + Math.cos(a) * 64, hy = shoulder.y + Math.sin(a) * 64;
+      const arm = solveIK(shoulder.x, shoulder.y, hx, hy, 34, 33, 1);
+      return {
+        view: 'side', floorY, eqType: 'cable_high_right', p, pulley,
+        head, neck, shoulder, hip, knee, ankle, foot,
+        elbow: { x: arm.jx, y: arm.jy }, hand: { x: arm.ex, y: arm.ey },
+        trackPoint: { x: arm.ex, y: arm.ey },
+        angleCheck: { a: hip, j: shoulder, b: { x: arm.jx, y: arm.jy } },
+        muscles: [{ type: 'lat', a: { x: shoulder.x - 6, y: shoulder.y + 8 }, b: { x: hip.x - 2, y: hip.y - 8 } }],
+        tension: 0.25 + 0.75 * p,
+        phases: ['Tekan', 'Kembali']
+      };
+    }
+
+    // 9. ROWS: row_bb, tbar_row, row_db, row_incline, seated_row, face_pull, inverted_row
+    if (['row_bb', 'tbar_row', 'row_db', 'row_incline', 'seated_row', 'face_pull', 'inverted_row'].includes(pattern)) {
+      if (pattern === 'seated_row' || pattern === 'face_pull') {
+        const isFace = pattern === 'face_pull';
+        const hip = { x: 102, y: isFace ? 132 : 178 }, knee = { x: isFace ? 112 : 148, y: isFace ? 180 : 186 };
+        const ankle = { x: isFace ? 110 : 188, y: isFace ? 226 : 194 }, foot = { x: isFace ? 130 : 196, y: isFace ? 230 : 180 };
+        const torsoA = lerp(0.12, -0.10, p);
+        const shoulder = { x: hip.x + Math.sin(torsoA) * 56, y: hip.y - Math.cos(torsoA) * 56 };
+        const neck = { x: shoulder.x + 2, y: shoulder.y - 9 }, head = { x: shoulder.x + 5, y: shoulder.y - 22 };
+        const pulley = { x: 212, y: isFace ? 76 : 158 };
+        const hx = lerp(170, isFace ? 124 : 114, p), hy = isFace ? lerp(78, 66, p) : lerp(156, 152, p);
+        const arm = solveIK(shoulder.x, shoulder.y, hx, hy, 35, 34, 1);
+        return {
+          view: 'side', floorY, eqType: isFace ? 'cable_high_right' : 'seated_row', p, pulley,
+          head, neck, shoulder, hip, knee, ankle, foot,
+          elbow: { x: arm.jx, y: arm.jy }, hand: { x: arm.ex, y: arm.ey },
+          trackPoint: { x: arm.ex, y: arm.ey },
+          angleCheck: { a: shoulder, j: { x: arm.jx, y: arm.jy }, b: { x: arm.ex, y: arm.ey } },
+          muscles: [{ type: 'lat', a: { x: shoulder.x - 4, y: shoulder.y + 6 }, b: { x: hip.x - 2, y: hip.y - 16 } }],
+          tension: 0.25 + 0.75 * p,
+          phases: ['Tarik', 'Lepas']
+        };
       }
-      case 'preacher_curl':
-        return `${F}
-          <rect x="66" y="152" width="46" height="10" rx="4" class="an-equip"/>
-          <line x1="88" y1="162" x2="88" y2="206" class="an-equip" stroke-width="8"/>
-          <line x1="120" y1="100" x2="136" y2="132" class="an-equip" stroke-width="10"/>
-          <line x1="128" y1="118" x2="128" y2="206" class="an-equip" stroke-width="8"/>
-          <circle cx="88" cy="76" r="12" class="an-body"/>
-          <path d="M88 92 L88 148 L112 152 L114 204" fill="none" stroke="#94a3b8" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
-          <line x1="94" y1="96" x2="128" y2="116" stroke="#94a3b8" stroke-width="10" stroke-linecap="round"/>
-          <ellipse cx="112" cy="104" rx="10" ry="6" transform="rotate(30 112 104)" class="an-glow"/>
-          <g class="an-preach-fa">
-            <line x1="128" y1="116" x2="164" y2="116" class="an-limb" stroke-width="9"/>
-            <circle cx="164" cy="116" r="11" fill="none" stroke="#3b82f6" stroke-width="4"/>
-            <circle cx="164" cy="116" r="3" fill="#e2e8f0"/>
-          </g>`;
-      case 'tricep_pushdown':
-        return `${F}
-          <line x1="176" y1="24" x2="176" y2="206" class="an-equip" stroke-width="8"/>
-          <line x1="146" y1="24" x2="178" y2="24" class="an-equip" stroke-width="6"/>
-          <line x1="150" y1="26" x2="150" y2="120" stroke="#475569" stroke-width="2" stroke-dasharray="4 3"/>
-          <circle cx="100" cy="52" r="12" class="an-body"/>
-          <path d="M100 68 L100 138 L92 204 M100 138 L110 204" fill="none" stroke="#94a3b8" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
-          <line x1="102" y1="82" x2="108" y2="120" stroke="#94a3b8" stroke-width="11" stroke-linecap="round"/>
-          <ellipse cx="101" cy="101" rx="5" ry="11" class="an-glow"/>
-          <g class="an-tp-fa">
-            <line x1="108" y1="120" x2="146" y2="120" class="an-limb" stroke-width="9"/>
-            <rect x="142" y="114" width="10" height="12" rx="3" class="an-plate"/>
-          </g>`;
-      case 'tricep_kickback':
-        return `${F}
-          <path d="M98 204 L94 162 L98 122 L136 90" fill="none" stroke="#94a3b8" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
-          <circle cx="150" cy="76" r="12" class="an-body"/>
-          <line x1="136" y1="90" x2="112" y2="102" stroke="#94a3b8" stroke-width="10" stroke-linecap="round"/>
-          <ellipse cx="124" cy="96" rx="9" ry="5" transform="rotate(-24 124 96)" class="an-glow"/>
-          <g class="an-tkb-fa">
-            <line x1="112" y1="102" x2="78" y2="118" class="an-limb" stroke-width="8"/>
-            <rect x="70" y="114" width="14" height="9" rx="3" class="an-plate"/>
-          </g>`;
-      case 'skullcrusher':
-        return `${F}
-          <rect x="46" y="152" width="136" height="10" rx="4" class="an-equip"/>
-          <line x1="66" y1="162" x2="66" y2="206" class="an-equip" stroke-width="8"/>
-          <line x1="162" y1="162" x2="162" y2="206" class="an-equip" stroke-width="8"/>
-          <circle cx="64" cy="138" r="12" class="an-body"/>
-          <path d="M78 144 L148 144 L178 156 L184 204" fill="none" stroke="#94a3b8" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
-          <line x1="94" y1="140" x2="78" y2="108" stroke="#94a3b8" stroke-width="10" stroke-linecap="round"/>
-          <ellipse cx="89" cy="123" rx="5" ry="10" transform="rotate(-25 89 123)" class="an-glow"/>
-          <g class="an-te-fa">
-            <line x1="78" y1="108" x2="78" y2="74" class="an-limb" stroke-width="8"/>
-            <circle cx="78" cy="72" r="11" fill="none" stroke="#3b82f6" stroke-width="4"/>
-            <circle cx="78" cy="72" r="3" fill="#e2e8f0"/>
-          </g>`;
-      case 'tricep_overhead':
-        return `${F}
-          <circle cx="114" cy="68" r="12" class="an-body"/>
-          <path d="M114 84 L114 142 L104 204 M114 142 L124 204" fill="none" stroke="#94a3b8" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
-          <line x1="116" y1="88" x2="118" y2="48" stroke="#94a3b8" stroke-width="10" stroke-linecap="round"/>
-          <ellipse cx="112" cy="68" rx="5" ry="11" class="an-glow"/>
-          <g class="an-ohe-fa">
-            <line x1="118" y1="48" x2="118" y2="18" class="an-limb" stroke-width="8"/>
-            <rect x="111" y="12" width="14" height="10" rx="3" class="an-plate"/>
-          </g>`;
-      case 'lateral_raise':
-        return `${F}
-          <circle cx="120" cy="52" r="12" class="an-body"/>
-          <rect x="102" y="70" width="36" height="68" rx="12" class="an-body"/>
-          <line x1="110" y1="136" x2="106" y2="204" stroke="#94a3b8" stroke-width="13" stroke-linecap="round"/>
-          <line x1="130" y1="136" x2="134" y2="204" stroke="#94a3b8" stroke-width="13" stroke-linecap="round"/>
-          <ellipse cx="99" cy="80" rx="8" ry="7" class="an-glow"/>
-          <ellipse cx="141" cy="80" rx="8" ry="7" class="an-glow"/>
-          <g class="an-lr-l">
-            <line x1="98" y1="82" x2="98" y2="138" class="an-limb" stroke-width="9"/>
-            <rect x="90" y="134" width="16" height="9" rx="3" class="an-plate"/>
-          </g>
-          <g class="an-lr-r">
-            <line x1="142" y1="82" x2="142" y2="138" class="an-limb" stroke-width="9"/>
-            <rect x="134" y="134" width="16" height="9" rx="3" class="an-plate"/>
-          </g>`;
-      case 'front_raise':
-      case 'upright_row':
-        return `${F}
-          <circle cx="114" cy="52" r="12" class="an-body"/>
-          <path d="M114 68 L114 138 L104 204 M114 138 L124 204" fill="none" stroke="#94a3b8" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
-          <ellipse cx="118" cy="80" rx="9" ry="7" class="an-glow"/>
-          <g class="an-fr-arm">
-            <line x1="116" y1="82" x2="168" y2="82" class="an-limb" stroke-width="9"/>
-            <rect x="164" y="74" width="10" height="16" rx="3" class="an-plate"/>
-          </g>`;
-      case 'rear_delt':
-        return `${F}
-          <path d="M98 204 L94 162 L98 122 L136 90" fill="none" stroke="#94a3b8" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
-          <circle cx="150" cy="76" r="12" class="an-body"/>
-          <ellipse cx="132" cy="88" rx="9" ry="7" class="an-glow"/>
-          <g class="an-row-ua">
-            <line x1="136" y1="90" x2="136" y2="146" class="an-limb" stroke-width="9"/>
-            <rect x="128" y="142" width="16" height="9" rx="3" class="an-plate"/>
-          </g>`;
-      case 'leg_ext':
-      case 'seated_leg_curl': {
-        const cls = pattern === 'leg_ext' ? 'an-le-shin' : 'an-lc-shin';
-        const glowY = pattern === 'leg_ext' ? 136 : 150;
-        return `${F}
-          <rect x="78" y="148" width="70" height="10" rx="4" class="an-equip"/>
-          <line x1="96" y1="158" x2="96" y2="206" class="an-equip" stroke-width="8"/>
-          <line x1="78" y1="98" x2="78" y2="152" class="an-equip" stroke-width="10"/>
-          <circle cx="94" cy="80" r="12" class="an-body"/>
-          <path d="M94 96 L94 142 L146 144" fill="none" stroke="#94a3b8" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
-          <ellipse cx="122" cy="${glowY}" rx="16" ry="6" class="an-glow"/>
-          <g class="${cls}">
-            <line x1="146" y1="144" x2="190" y2="144" class="an-limb" stroke-width="11"/>
-            <circle cx="186" cy="144" r="7" class="an-plate"/>
-          </g>`;
+      if (pattern === 'inverted_row') {
+        const hand = { x: 118, y: 136 }, ankle = { x: 212, y: 228 }, foot = { x: 218, y: 216 };
+        const ang = lerp(0.24, 0.56, p);
+        const hip = { x: ankle.x - Math.cos(ang) * 74, y: ankle.y - Math.sin(ang) * 74 };
+        const shoulder = { x: hip.x - Math.cos(ang) * 54, y: hip.y - Math.sin(ang) * 54 };
+        const knee = { x: lerp(ankle.x, hip.x, 0.5), y: lerp(ankle.y, hip.y, 0.5) };
+        const neck = { x: shoulder.x - 9, y: shoulder.y - 4 }, head = { x: shoulder.x - 20, y: shoulder.y - 10 };
+        const arm = solveIK(shoulder.x, shoulder.y, hand.x, hand.y, 34, 34, 1);
+        return {
+          view: 'side', floorY, eqType: 'low_bar',
+          head, neck, shoulder, hip, knee, ankle, foot,
+          elbow: { x: arm.jx, y: arm.jy }, hand: { x: arm.ex, y: arm.ey },
+          trackPoint: shoulder,
+          angleCheck: { a: shoulder, j: { x: arm.jx, y: arm.jy }, b: { x: arm.ex, y: arm.ey } },
+          muscles: [{ type: 'lat', a: shoulder, b: hip }],
+          tension: 0.28 + 0.72 * p,
+          phases: ['Tarik', 'Turun']
+        };
       }
-      case 'lying_leg_curl':
-        return `${F}
-          <rect x="46" y="146" width="110" height="10" rx="4" class="an-equip"/>
-          <line x1="66" y1="156" x2="66" y2="206" class="an-equip" stroke-width="8"/>
-          <line x1="142" y1="156" x2="142" y2="206" class="an-equip" stroke-width="8"/>
-          <circle cx="56" cy="134" r="11" class="an-body"/>
-          <line x1="68" y1="138" x2="142" y2="144" stroke="#94a3b8" stroke-width="14" stroke-linecap="round"/>
-          <ellipse cx="124" cy="136" rx="14" ry="6" class="an-glow"/>
-          <g class="an-lyc-shin">
-            <line x1="142" y1="144" x2="188" y2="144" class="an-limb" stroke-width="11"/>
-            <circle cx="184" cy="144" r="7" class="an-plate"/>
-          </g>`;
-      case 'hip_adduction':
-      case 'hip_abduction': {
-        const clsL = pattern === 'hip_adduction' ? 'an-add-l' : 'an-abd-l';
-        const clsR = pattern === 'hip_adduction' ? 'an-add-r' : 'an-abd-r';
-        return `${F}
-          <rect x="92" y="146" width="56" height="10" rx="4" class="an-equip"/>
-          <line x1="120" y1="156" x2="120" y2="206" class="an-equip" stroke-width="8"/>
-          <circle cx="120" cy="64" r="12" class="an-body"/>
-          <rect x="104" y="80" width="32" height="62" rx="10" class="an-body"/>
-          <g class="${clsL}">
-            <line x1="108" y1="142" x2="96" y2="200" class="an-limb" stroke-width="12"/>
-            <ellipse cx="102" cy="166" rx="6" ry="12" class="an-glow"/>
-          </g>
-          <g class="${clsR}">
-            <line x1="132" y1="142" x2="144" y2="200" class="an-limb" stroke-width="12"/>
-            <ellipse cx="138" cy="166" rx="6" ry="12" class="an-glow"/>
-          </g>`;
+      // Bent-over / DB / T-Bar / Incline Row
+      const ankle = { x: 114, y: 226 }, foot = { x: 134, y: 230 }, knee = { x: 124, y: 178 }, hip = { x: 102, y: 134 };
+      const shoulder = { x: 152, y: 98 }, neck = { x: 162, y: 92 }, head = { x: 174, y: 84 };
+      const hx = lerp(156, 134, p), hy = lerp(162, 122, p);
+      const arm = solveIK(shoulder.x, shoulder.y, hx, hy, 35, 34, -1);
+      return {
+        view: 'side', floorY, eqType: pattern === 'row_incline' ? 'incline_row' : (pattern === 'row_db' ? 'row_db' : 'barbell_free'),
+        isDB: pattern === 'row_db' || pattern === 'row_incline' || isDB,
+        head, neck, shoulder, hip, knee, ankle, foot,
+        elbow: { x: arm.jx, y: arm.jy }, hand: { x: arm.ex, y: arm.ey },
+        trackPoint: { x: arm.ex, y: arm.ey },
+        angleCheck: { a: shoulder, j: { x: arm.jx, y: arm.jy }, b: { x: arm.ex, y: arm.ey } },
+        muscles: [{ type: 'lat', a: { x: shoulder.x - 10, y: shoulder.y + 4 }, b: { x: hip.x + 8, y: hip.y - 4 } }],
+        tension: 0.25 + 0.75 * p,
+        phases: ['Tarik', 'Turun']
+      };
+    }
+
+    // 10. HINGES: deadlift, sumo_deadlift, rdl, rack_pull, good_morning
+    if (['deadlift', 'sumo_deadlift', 'rdl', 'rack_pull', 'good_morning'].includes(pattern)) {
+      const d = 1 - p; // p=0 bottom hinge, p=1 lockout standing
+      const isRdl = pattern === 'rdl' || pattern === 'good_morning';
+      const ankle = { x: 134, y: 226 }, foot = { x: 154, y: 230 };
+      const shinA = lerp(0.05, isRdl ? 0.14 : 0.34, d);
+      const thighA = lerp(-0.08, isRdl ? -0.58 : -1.04, d);
+      const torsoA = lerp(0.05, isRdl ? 1.30 : 1.08, d);
+      const knee = { x: ankle.x + Math.sin(shinA) * 51, y: ankle.y - Math.cos(shinA) * 51 };
+      const hip = { x: knee.x + Math.sin(thighA) * 53, y: knee.y - Math.cos(thighA) * 53 };
+      const shoulder = { x: hip.x + Math.sin(torsoA) * 60, y: hip.y - Math.cos(torsoA) * 60 };
+      const neck = { x: shoulder.x + Math.sin(torsoA * 0.85) * 9, y: shoulder.y - Math.cos(torsoA * 0.85) * 9 };
+      const head = { x: neck.x + Math.sin(torsoA * 0.72) * 14, y: neck.y - Math.cos(torsoA * 0.72) * 14 };
+      const hand = pattern === 'good_morning'
+        ? { x: shoulder.x - 4, y: shoulder.y - 4 }
+        : { x: shoulder.x + 2, y: Math.min(212, shoulder.y + 66) };
+      const arm = solveIK(shoulder.x, shoulder.y, hand.x, hand.y, 35, 34, 1);
+      return {
+        view: 'side', floorY, eqType: pattern === 'good_morning' ? 'squat_rack' : 'barbell_free', isDB,
+        head, neck, shoulder, hip, knee, ankle, foot,
+        elbow: { x: arm.jx, y: arm.jy }, hand: { x: arm.ex, y: arm.ey },
+        bar: pattern === 'good_morning' ? hand : { x: arm.ex, y: arm.ey },
+        trackPoint: { x: arm.ex, y: arm.ey },
+        angleCheck: { a: shoulder, j: hip, b: knee },
+        muscles: [
+          { type: 'seg', a: hip, b: knee, w: 10 },
+          { type: 'lat', a: { x: lerp(shoulder.x, hip.x, 0.45), y: lerp(shoulder.y, hip.y, 0.45) }, b: hip }
+        ],
+        tension: 0.28 + 0.72 * d,
+        phases: ['Angkat', 'Turun']
+      };
+    }
+
+    // 11. BACK EXTENSION (45° Roman Chair)
+    if (pattern === 'back_ext') {
+      const ankle = { x: 84, y: 214 }, foot = { x: 74, y: 222 }, knee = { x: 104, y: 176 }, hip = { x: 126, y: 140 };
+      const torsoA = lerp(2.15, 0.92, p); // rad from vertical up
+      const shoulder = { x: hip.x + Math.sin(torsoA) * 58, y: hip.y - Math.cos(torsoA) * 58 };
+      const neck = { x: shoulder.x + Math.sin(torsoA) * 9, y: shoulder.y - Math.cos(torsoA) * 9 };
+      const head = { x: neck.x + Math.sin(torsoA) * 14, y: neck.y - Math.cos(torsoA) * 14 };
+      const hand = { x: shoulder.x + Math.cos(torsoA) * 16, y: shoulder.y + Math.sin(torsoA) * 16 };
+      const arm = solveIK(shoulder.x, shoulder.y, hand.x, hand.y, 28, 28, 1);
+      return {
+        view: 'side', floorY, eqType: 'roman_chair',
+        head, neck, shoulder, hip, knee, ankle, foot,
+        elbow: { x: arm.jx, y: arm.jy }, hand: { x: arm.ex, y: arm.ey },
+        trackPoint: shoulder,
+        angleCheck: { a: shoulder, j: hip, b: knee },
+        muscles: [{ type: 'lat', a: { x: lerp(shoulder.x, hip.x, 0.35), y: lerp(shoulder.y, hip.y, 0.35) }, b: hip }],
+        tension: 0.25 + 0.75 * p,
+        phases: ['Angkat', 'Turun']
+      };
+    }
+
+    // 12. SHRUG
+    if (pattern === 'shrug') {
+      const lift = lerp(0, 11, p);
+      const ankle = { x: 136, y: 226 }, foot = { x: 156, y: 230 }, knee = { x: 138, y: 176 }, hip = { x: 134, y: 128 };
+      const shoulder = { x: 136, y: 74 - lift }, neck = { x: 136, y: 65 - lift * 0.4 }, head = { x: 138, y: 50 };
+      const elbow = { x: 138, y: 108 - lift }, hand = { x: 140, y: 142 - lift };
+      return {
+        view: 'side', floorY, eqType: 'barbell_free', isDB,
+        head, neck, shoulder, hip, knee, ankle, foot, elbow, hand,
+        trackPoint: shoulder,
+        angleCheck: { a: neck, j: shoulder, b: elbow },
+        muscles: [{ type: 'circle', x: shoulder.x - 2, y: shoulder.y - 4, r: 10 }],
+        tension: 0.25 + 0.75 * p,
+        phases: ['Angkat Bahu', 'Turun']
+      };
+    }
+
+    // 13. SHOULDERS: ohp_bb, ohp_seated, front_raise, rear_delt, upright_row
+    if (['ohp_bb', 'ohp_seated', 'front_raise', 'rear_delt', 'upright_row'].includes(pattern)) {
+      if (pattern === 'rear_delt') {
+        const ankle = { x: 116, y: 226 }, foot = { x: 136, y: 230 }, knee = { x: 124, y: 178 }, hip = { x: 104, y: 136 };
+        const shoulder = { x: 154, y: 104 }, neck = { x: 164, y: 100 }, head = { x: 176, y: 94 };
+        const a = lerp(1.55, 0.15, p);
+        const hx = shoulder.x + Math.cos(a) * 60, hy = shoulder.y + Math.sin(a) * 60;
+        const arm = solveIK(shoulder.x, shoulder.y, hx, hy, 32, 31, -1);
+        return {
+          view: 'side', floorY, eqType: 'barbell_free', isDB: true,
+          head, neck, shoulder, hip, knee, ankle, foot,
+          elbow: { x: arm.jx, y: arm.jy }, hand: { x: arm.ex, y: arm.ey },
+          trackPoint: { x: arm.ex, y: arm.ey },
+          angleCheck: { a: hip, j: shoulder, b: { x: arm.jx, y: arm.jy } },
+          muscles: [{ type: 'circle', x: shoulder.x - 4, y: shoulder.y - 2, r: 9 }],
+          tension: 0.25 + 0.75 * p,
+          phases: ['Buka', 'Turun']
+        };
       }
-      case 'calf_standing':
-        return `${F}
-          <rect x="96" y="196" width="48" height="10" rx="2" class="an-equip"/>
-          <g class="an-calf-lift">
-            <circle cx="120" cy="48" r="12" class="an-body"/>
-            <rect x="106" y="64" width="28" height="62" rx="10" class="an-body"/>
-            <line x1="112" y1="126" x2="112" y2="196" stroke="#94a3b8" stroke-width="12" stroke-linecap="round"/>
-            <line x1="128" y1="126" x2="128" y2="196" stroke="#94a3b8" stroke-width="12" stroke-linecap="round"/>
-            <ellipse cx="109" cy="172" rx="5" ry="12" class="an-glow"/>
-            <ellipse cx="131" cy="172" rx="5" ry="12" class="an-glow"/>
-          </g>`;
-      case 'calf_seated':
-        return `${F}
-          <rect x="76" y="148" width="52" height="10" rx="4" class="an-equip"/>
-          <line x1="96" y1="158" x2="96" y2="206" class="an-equip" stroke-width="8"/>
-          <rect x="132" y="196" width="32" height="10" rx="2" class="an-equip"/>
-          <circle cx="96" cy="80" r="12" class="an-body"/>
-          <path d="M96 96 L96 142 L144 142" fill="none" stroke="#94a3b8" stroke-width="14" stroke-linecap="round"/>
-          <g class="an-calf-lift">
-            <line x1="144" y1="142" x2="144" y2="196" class="an-limb" stroke-width="12"/>
-            <ellipse cx="140" cy="172" rx="5" ry="12" class="an-glow"/>
-          </g>`;
-      case 'hip_thrust':
-        return `${F}
-          <rect x="42" y="146" width="48" height="60" rx="4" class="an-equip"/>
-          <g class="an-ht-shin">
-            <line x1="168" y1="204" x2="168" y2="146" stroke="#94a3b8" stroke-width="12" stroke-linecap="round"/>
-          </g>
-          <g class="an-ht-body">
-            <line x1="88" y1="146" x2="168" y2="146" stroke="#94a3b8" stroke-width="15" stroke-linecap="round"/>
-            <circle cx="72" cy="134" r="11" class="an-body"/>
-            <ellipse cx="128" cy="146" rx="14" ry="8" class="an-glow"/>
-            <circle cx="128" cy="136" r="14" fill="none" stroke="#3b82f6" stroke-width="5"/>
-            <circle cx="128" cy="136" r="4" fill="#e2e8f0"/>
-          </g>`;
-      case 'glute_bridge':
-        return `${F}
-          <line x1="156" y1="204" x2="156" y2="162" stroke="#94a3b8" stroke-width="12" stroke-linecap="round"/>
-          <g class="an-gb-body">
-            <line x1="76" y1="194" x2="156" y2="194" stroke="#94a3b8" stroke-width="14" stroke-linecap="round"/>
-            <circle cx="58" cy="190" r="11" class="an-body"/>
-            <ellipse cx="122" cy="190" rx="14" ry="7" class="an-glow"/>
-          </g>`;
-      case 'kickback':
-        return `${F}
-          <line x1="178" y1="40" x2="178" y2="206" class="an-equip" stroke-width="8"/>
-          <circle cx="112" cy="54" r="12" class="an-body"/>
-          <path d="M112 70 L112 134 L112 204" fill="none" stroke="#94a3b8" stroke-width="14" stroke-linecap="round"/>
-          <line x1="114" y1="84" x2="174" y2="96" class="an-limb" stroke-width="8"/>
-          <ellipse cx="106" cy="134" rx="10" ry="8" class="an-glow"/>
-          <g class="an-kb-leg">
-            <line x1="112" y1="134" x2="112" y2="202" class="an-limb" stroke-width="12"/>
-          </g>`;
-      case 'cable_crunch':
-        return `${F}
-          <line x1="176" y1="30" x2="176" y2="206" class="an-equip" stroke-width="8"/>
-          <path d="M84 202 L124 202 L124 164" fill="none" stroke="#94a3b8" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
-          <g class="an-cr-torso" style="transform-origin:124px 164px">
-            <line x1="124" y1="164" x2="124" y2="108" stroke="#94a3b8" stroke-width="15" stroke-linecap="round"/>
-            <circle cx="124" cy="90" r="11" class="an-body"/>
-            <ellipse cx="128" cy="136" rx="7" ry="14" class="an-glow"/>
-          </g>`;
-      case 'hanging_leg_raise':
-        return `${F}
-          <line x1="66" y1="32" x2="66" y2="206" class="an-equip" stroke-width="7"/>
-          <line x1="174" y1="32" x2="174" y2="206" class="an-equip" stroke-width="7"/>
-          <line x1="66" y1="32" x2="174" y2="32" class="an-bar" stroke-width="5"/>
-          <path d="M106 72 L94 34 M134 72 L146 34" fill="none" stroke="#cbd5e1" stroke-width="8" stroke-linecap="round"/>
-          <circle cx="120" cy="54" r="11" class="an-body"/>
-          <rect x="106" y="68" width="28" height="56" rx="10" class="an-body"/>
-          <ellipse cx="120" cy="108" rx="10" ry="12" class="an-glow"/>
-          <g class="an-hlr-leg">
-            <line x1="120" y1="124" x2="120" y2="188" class="an-limb" stroke-width="12"/>
-          </g>`;
-      case 'lying_leg_raise':
-        return `${F}
-          <line x1="62" y1="186" x2="116" y2="186" stroke="#94a3b8" stroke-width="15" stroke-linecap="round"/>
-          <circle cx="46" cy="182" r="11" class="an-body"/>
-          <ellipse cx="96" cy="180" rx="14" ry="6" class="an-glow"/>
-          <g class="an-llr-leg">
-            <line x1="116" y1="186" x2="186" y2="186" class="an-limb" stroke-width="12"/>
-          </g>`;
-      case 'ab_wheel':
-        return `${F}
-          <line x1="56" y1="202" x2="90" y2="202" stroke="#94a3b8" stroke-width="12" stroke-linecap="round"/>
-          <g class="an-abw-arm">
-            <line x1="84" y1="196" x2="128" y2="148" stroke="#94a3b8" stroke-width="14" stroke-linecap="round"/>
-            <circle cx="140" cy="136" r="11" class="an-body"/>
-            <ellipse cx="106" cy="176" rx="12" ry="6" transform="rotate(-48 106 176)" class="an-glow"/>
-            <line x1="128" y1="148" x2="156" y2="194" class="an-limb" stroke-width="9"/>
-            <circle cx="156" cy="196" r="10" fill="none" stroke="#3b82f6" stroke-width="5"/>
-          </g>`;
-      case 'crunch':
-        return `${F}
-          <path d="M124 186 L158 148 L184 202" fill="none" stroke="#94a3b8" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
-          <g class="an-cr-torso">
-            <line x1="124" y1="186" x2="72" y2="186" stroke="#94a3b8" stroke-width="15" stroke-linecap="round"/>
-            <circle cx="54" cy="182" r="11" class="an-body"/>
-            <ellipse cx="102" cy="182" rx="14" ry="6" class="an-glow"/>
-          </g>`;
-      case 'russian_twist':
-        return `${F}
-          <path d="M116 196 L154 156 L178 186" fill="none" stroke="#94a3b8" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
-          <line x1="116" y1="196" x2="82" y2="144" stroke="#94a3b8" stroke-width="15" stroke-linecap="round"/>
-          <circle cx="72" cy="128" r="11" class="an-body"/>
-          <ellipse cx="102" cy="170" rx="10" ry="12" class="an-glow"/>
-          <g class="an-tw-arm">
-            <line x1="94" y1="156" x2="128" y2="156" class="an-limb" stroke-width="8"/>
-            <circle cx="132" cy="156" r="8" class="an-plate"/>
-          </g>`;
-      case 'plank':
-        return `${F}
-          <g class="an-pl-body">
-            <line x1="74" y1="158" x2="186" y2="172" stroke="#94a3b8" stroke-width="15" stroke-linecap="round"/>
-            <circle cx="58" cy="150" r="11" class="an-body"/>
-            <path d="M74 162 L74 202 L94 202" fill="none" stroke="#cbd5e1" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
-            <line x1="186" y1="174" x2="186" y2="202" stroke="#94a3b8" stroke-width="9" stroke-linecap="round"/>
-            <ellipse cx="126" cy="168" rx="22" ry="6" class="an-glow"/>
-          </g>`;
-      case 'bike':
-        return `${F}
-          <line x1="76" y1="146" x2="76" y2="206" class="an-equip" stroke-width="8"/>
-          <line x1="158" y1="104" x2="168" y2="206" class="an-equip" stroke-width="8"/>
-          <line x1="66" y1="200" x2="176" y2="200" class="an-equip" stroke-width="8"/>
-          <circle cx="90" cy="76" r="12" class="an-body"/>
-          <path d="M90 92 L82 142 L118 158" fill="none" stroke="#94a3b8" stroke-width="14" stroke-linecap="round"/>
-          <line x1="94" y1="98" x2="158" y2="104" class="an-limb" stroke-width="9"/>
-          <ellipse cx="104" cy="150" rx="14" ry="7" class="an-glow"/>
-          <g class="an-bike-pedal">
-            <circle cx="126" cy="168" r="16" fill="none" stroke="#3b82f6" stroke-width="4"/>
-            <line x1="112" y1="168" x2="140" y2="168" class="an-bar" stroke-width="4"/>
-          </g>`;
-      case 'rowing_mach':
-        return `${F}
-          <line x1="48" y1="184" x2="196" y2="184" class="an-equip" stroke-width="8"/>
-          <line x1="182" y1="136" x2="182" y2="206" class="an-equip" stroke-width="8"/>
-          <line x1="64" y1="184" x2="64" y2="206" class="an-equip" stroke-width="8"/>
-          <g class="an-row-slide">
-            <circle cx="110" cy="108" r="11" class="an-body"/>
-            <line x1="110" y1="124" x2="102" y2="172" stroke="#94a3b8" stroke-width="14" stroke-linecap="round"/>
-            <line x1="112" y1="130" x2="152" y2="146" class="an-limb" stroke-width="9"/>
-            <ellipse cx="106" cy="146" rx="7" ry="14" class="an-glow"/>
-          </g>`;
-      case 'jump_rope':
-        return `${F}
-          <g class="an-calf-lift">
-            <circle cx="120" cy="52" r="12" class="an-body"/>
-            <rect x="104" y="68" width="32" height="64" rx="10" class="an-body"/>
-            <line x1="112" y1="132" x2="110" y2="200" stroke="#94a3b8" stroke-width="12" stroke-linecap="round"/>
-            <line x1="128" y1="132" x2="130" y2="200" stroke="#94a3b8" stroke-width="12" stroke-linecap="round"/>
-            <ellipse cx="110" cy="176" rx="5" ry="12" class="an-glow"/>
-            <ellipse cx="130" cy="176" rx="5" ry="12" class="an-glow"/>
-          </g>
-          <path d="M74 114 Q120 206 166 114" fill="none" stroke="#38bdf8" stroke-width="3" class="an-glow-s"/>`;
-      case 'kb_swing':
-        return `${F}
-          <path d="M108 204 L104 160 L112 120 L112 72" fill="none" stroke="#94a3b8" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
-          <circle cx="114" cy="54" r="12" class="an-body"/>
-          <ellipse cx="108" cy="142" rx="7" ry="14" class="an-glow"/>
-          <g class="an-kbs-arm">
-            <line x1="112" y1="92" x2="162" y2="92" class="an-limb" stroke-width="9"/>
-            <circle cx="168" cy="92" r="9" class="an-plate"/>
-          </g>`;
-      case 'stairmaster':
-      case 'treadmill':
-      default:
-        return `${F}
-          <line x1="56" y1="196" x2="182" y2="196" class="an-equip" stroke-width="8"/>
-          <line x1="168" y1="112" x2="176" y2="196" class="an-equip" stroke-width="7"/>
-          <line x1="146" y1="112" x2="170" y2="112" class="an-equip" stroke-width="6"/>
-          <circle cx="124" cy="54" r="12" class="an-body"/>
-          <line x1="120" y1="70" x2="116" y2="128" stroke="#94a3b8" stroke-width="14" stroke-linecap="round"/>
-          <ellipse cx="116" cy="146" rx="14" ry="8" class="an-glow"/>
-          <g class="an-cd-l1">
-            <path d="M116 128 L128 160 L114 190" fill="none" stroke="#cbd5e1" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
-          </g>
-          <g class="an-cd-l2">
-            <path d="M116 128 L104 160 L92 190" fill="none" stroke="#94a3b8" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
-          </g>`;
+      const isSeated = pattern === 'ohp_seated';
+      const ankle = { x: isSeated ? 156 : 134, y: 226 }, foot = { x: isSeated ? 176 : 154, y: 230 };
+      const knee = { x: isSeated ? 158 : 138, y: isSeated ? 168 : 176 };
+      const hip = { x: isSeated ? 114 : 132, y: isSeated ? 166 : 128 };
+      const shoulder = { x: isSeated ? 112 : 134, y: isSeated ? 108 : 74 };
+      const neck = { x: shoulder.x + 2, y: shoulder.y - 9 }, head = { x: shoulder.x + 5, y: shoulder.y - 22 };
+      let hx, hy, bend = 1;
+      if (pattern === 'front_raise') {
+        const a = lerp(1.48, -0.05, p);
+        hx = shoulder.x + Math.cos(a) * 62; hy = shoulder.y + Math.sin(a) * 62;
+      } else if (pattern === 'upright_row') {
+        hx = shoulder.x + 12; hy = lerp(shoulder.y + 62, shoulder.y + 6, p); bend = -1;
+      } else {
+        hx = shoulder.x + lerp(10, 4, p); hy = lerp(shoulder.y - 6, shoulder.y - 64, p);
+      }
+      const arm = solveIK(shoulder.x, shoulder.y, hx, hy, 34, 33, bend);
+      return {
+        view: 'side', floorY, eqType: isSeated ? 'seated_bench' : 'barbell_free', isDB: isSeated || pattern === 'front_raise' || isDB,
+        head, neck, shoulder, hip, knee, ankle, foot,
+        elbow: { x: arm.jx, y: arm.jy }, hand: { x: arm.ex, y: arm.ey },
+        trackPoint: { x: arm.ex, y: arm.ey },
+        angleCheck: { a: shoulder, j: { x: arm.jx, y: arm.jy }, b: { x: arm.ex, y: arm.ey } },
+        muscles: [{ type: 'circle', x: shoulder.x, y: shoulder.y, r: 10 }],
+        tension: 0.25 + 0.75 * p,
+        phases: ['Angkat', 'Turun']
+      };
+    }
+
+    // 14. BICEPS & FOREARMS: curl_bb, curl_db, curl_cable, incline_curl, preacher_curl, conc_curl, wrist_curl
+    if (['curl_bb', 'curl_db', 'curl_cable', 'incline_curl', 'preacher_curl', 'conc_curl', 'wrist_curl'].includes(pattern)) {
+      const isPreach = pattern === 'preacher_curl';
+      const isInc = pattern === 'incline_curl';
+      const isConc = pattern === 'conc_curl' || pattern === 'wrist_curl';
+      const isSeated = isPreach || isInc || isConc;
+      const hip = { x: isInc ? 124 : 112, y: isSeated ? 166 : 128 };
+      const knee = { x: isSeated ? 156 : 136, y: isSeated ? 168 : 176 };
+      const ankle = { x: isSeated ? 154 : 134, y: 226 }, foot = { x: isSeated ? 174 : 154, y: 230 };
+      const shoulder = isInc ? { x: 96, y: 118 } : isPreach ? { x: 122, y: 108 } : { x: hip.x + 2, y: hip.y - 54 };
+      const neck = { x: shoulder.x + 2, y: shoulder.y - 9 }, head = { x: shoulder.x + 5, y: shoulder.y - 22 };
+      const elbow = isPreach ? { x: 144, y: 132 } : isConc ? { x: 146, y: 158 } : { x: shoulder.x + (isInc ? -4 : 4), y: shoulder.y + 34 };
+      const a = pattern === 'wrist_curl'
+        ? lerp(0.35, -0.45, p)
+        : isPreach ? lerp(0.55, -1.25, p) : lerp(1.38, -1.05, p);
+      const hand = { x: elbow.x + Math.cos(a) * 34, y: elbow.y + Math.sin(a) * 34 };
+      return {
+        view: 'side', floorY,
+        eqType: isPreach ? 'preacher' : isInc ? 'incline_bench' : pattern === 'curl_cable' ? 'cable_low_right' : isSeated ? 'seated_bench' : 'barbell_free',
+        p, pulley: { x: 212, y: 216 }, isDB: pattern !== 'curl_bb' && pattern !== 'curl_cable',
+        head, neck, shoulder, hip, knee, ankle, foot, elbow, hand,
+        trackPoint: hand,
+        angleCheck: { a: shoulder, j: elbow, b: hand },
+        muscles: pattern === 'wrist_curl'
+          ? [{ type: 'seg', a: elbow, b: hand, w: 7 }]
+          : [{ type: 'seg', a: shoulder, b: elbow, w: 9 }],
+        tension: 0.22 + 0.78 * p,
+        phases: ['Curl', 'Turun']
+      };
+    }
+
+    // 15. TRICEPS: tricep_pushdown, tricep_overhead, skullcrusher, tricep_kickback
+    if (['tricep_pushdown', 'tricep_overhead', 'skullcrusher', 'tricep_kickback'].includes(pattern)) {
+      if (pattern === 'skullcrusher') {
+        const head = { x: 76, y: 149 }, neck = { x: 92, y: 154 }, shoulder = { x: 109, y: 155 };
+        const hip = { x: 175, y: 159 }, knee = { x: 205, y: 174 }, ankle = { x: 203, y: 226 }, foot = { x: 221, y: 230 };
+        const elbow = { x: 102, y: 118 };
+        const a = lerp(-2.75, -1.48, p);
+        const hand = { x: elbow.x + Math.cos(a) * 35, y: elbow.y + Math.sin(a) * 35 };
+        return {
+          view: 'side', floorY, eqType: 'flat_bench', isDB,
+          head, neck, shoulder, hip, knee, ankle, foot, elbow, hand,
+          trackPoint: hand,
+          angleCheck: { a: shoulder, j: elbow, b: hand },
+          muscles: [{ type: 'seg', a: shoulder, b: elbow, w: 9 }],
+          tension: 0.25 + 0.75 * p,
+          phases: ['Ekstensi', 'Tekuk']
+        };
+      }
+      if (pattern === 'tricep_kickback') {
+        const ankle = { x: 114, y: 226 }, foot = { x: 134, y: 230 }, knee = { x: 124, y: 178 }, hip = { x: 104, y: 136 };
+        const shoulder = { x: 154, y: 104 }, neck = { x: 164, y: 100 }, head = { x: 176, y: 94 };
+        const elbow = { x: 128, y: 110 };
+        const a = lerp(1.65, 3.05, p);
+        const hand = { x: elbow.x + Math.cos(a) * 34, y: elbow.y + Math.sin(a) * 34 };
+        return {
+          view: 'side', floorY, eqType: 'barbell_free', isDB: true,
+          head, neck, shoulder, hip, knee, ankle, foot, elbow, hand,
+          trackPoint: hand,
+          angleCheck: { a: shoulder, j: elbow, b: hand },
+          muscles: [{ type: 'seg', a: shoulder, b: elbow, w: 9 }],
+          tension: 0.22 + 0.78 * p,
+          phases: ['Luruskan', 'Tekuk']
+        };
+      }
+      const isOH = pattern === 'tricep_overhead';
+      const ankle = { x: 124, y: 226 }, foot = { x: 144, y: 230 }, knee = { x: 128, y: 178 }, hip = { x: 122, y: 130 };
+      const shoulder = { x: 128, y: 76 }, neck = { x: 130, y: 66 }, head = { x: 134, y: 54 };
+      const elbow = isOH ? { x: 130, y: 42 } : { x: 136, y: 110 };
+      const a = isOH ? lerp(2.75, -1.45, p) : lerp(-0.55, 1.38, p);
+      const hand = { x: elbow.x + Math.cos(a) * 34, y: elbow.y + Math.sin(a) * 34 };
+      return {
+        view: 'side', floorY, eqType: isOH ? (isCable ? 'cable_low_left' : 'barbell_free') : 'cable_high_right',
+        p, pulley: isOH ? { x: 64, y: 212 } : { x: 204, y: 36 }, isDB: isOH && !isCable,
+        head, neck, shoulder, hip, knee, ankle, foot, elbow, hand,
+        trackPoint: hand,
+        angleCheck: { a: shoulder, j: elbow, b: hand },
+        muscles: [{ type: 'seg', a: shoulder, b: elbow, w: 9 }],
+        tension: 0.22 + 0.78 * p,
+        phases: ['Dorong', 'Tekuk']
+      };
+    }
+
+    // 16. SQUATS: squat_back, squat_front, goblet_squat
+    if (['squat_back', 'squat_front', 'goblet_squat'].includes(pattern)) {
+      const d = 1 - p;
+      const ankle = { x: 136, y: 226 }, foot = { x: 156, y: 230 };
+      const shinA = lerp(0.08, 0.46, d);
+      const thighA = lerp(-0.10, -1.44, d);
+      const torsoA = lerp(0.06, pattern === 'squat_back' ? 0.56 : 0.34, d);
+      const knee = { x: ankle.x + Math.sin(shinA) * 51, y: ankle.y - Math.cos(shinA) * 51 };
+      const hip = { x: knee.x + Math.sin(thighA) * 53, y: knee.y - Math.cos(thighA) * 53 };
+      const shoulder = { x: hip.x + Math.sin(torsoA) * 61, y: hip.y - Math.cos(torsoA) * 61 };
+      const neck = { x: shoulder.x + Math.sin(torsoA * 0.7) * 9, y: shoulder.y - Math.cos(torsoA * 0.7) * 9 };
+      const head = { x: neck.x + Math.sin(torsoA * 0.45) * 14, y: neck.y - Math.cos(torsoA * 0.45) * 14 };
+      const bar = pattern === 'squat_back'
+        ? { x: shoulder.x - 5, y: shoulder.y - 4 }
+        : pattern === 'squat_front'
+          ? { x: shoulder.x + 10, y: shoulder.y - 2 }
+          : { x: shoulder.x + 22, y: shoulder.y + 18 };
+      const arm = solveIK(shoulder.x, shoulder.y + 4, bar.x, bar.y, 28, 28, 1);
+      return {
+        view: 'side', floorY, eqType: pattern === 'goblet_squat' ? 'goblet' : 'squat_rack', isDB: pattern === 'goblet_squat',
+        head, neck, shoulder, hip, knee, ankle, foot,
+        elbow: { x: arm.jx, y: arm.jy }, hand: { x: arm.ex, y: arm.ey }, bar,
+        trackPoint: bar,
+        angleCheck: { a: hip, j: knee, b: ankle },
+        muscles: [{ type: 'quad', a: hip, b: knee }, { type: 'circle', x: hip.x - 6, y: hip.y + 2, r: 10 }],
+        tension: 0.3 + 0.7 * d,
+        phases: ['Naik', 'Turun']
+      };
+    }
+
+    // 17. LEG PRESS & LEG PRESS CALF
+    if (pattern === 'leg_press' || pattern === 'legpress_calf') {
+      const hip = { x: 96, y: 184 }, shoulder = { x: 64, y: 138 }, neck = { x: 58, y: 130 }, head = { x: 50, y: 118 };
+      const elbow = { x: 76, y: 170 }, hand = { x: 98, y: 176 };
+      const ext = pattern === 'legpress_calf' ? lerp(0.84, 1.0, p) : p;
+      const ankle = { x: lerp(136, 178, ext), y: lerp(144, 102, ext) };
+      const foot = { x: ankle.x + 12, y: ankle.y - 12 };
+      const leg = solveIK(hip.x, hip.y, ankle.x, ankle.y, 52, 50, 1);
+      return {
+        view: 'side', floorY, eqType: 'leg_press', ankle,
+        head, neck, shoulder, hip, knee: { x: leg.jx, y: leg.jy }, ankle, foot, elbow, hand,
+        trackPoint: ankle,
+        angleCheck: { a: hip, j: { x: leg.jx, y: leg.jy }, b: ankle },
+        muscles: pattern === 'legpress_calf'
+          ? [{ type: 'seg', a: { x: leg.jx, y: leg.jy }, b: ankle, w: 9 }]
+          : [{ type: 'quad', a: hip, b: { x: leg.jx, y: leg.jy } }],
+        tension: 0.28 + 0.72 * (1 - ext * 0.5),
+        phases: ['Dorong', 'Turun']
+      };
+    }
+
+    // 18. LUNGE & BULGARIAN SPLIT SQUAT
+    if (pattern === 'lunge' || pattern === 'bulgarian_split') {
+      const d = 1 - p;
+      const isBulg = pattern === 'bulgarian_split';
+      const ankle = { x: 168, y: 226 }, foot = { x: 188, y: 230 };
+      const hip = { x: 128, y: lerp(128, 168, d) };
+      const knee = solveIK(hip.x, hip.y, ankle.x, ankle.y, 50, 50, -1);
+      const shoulder = { x: hip.x + lerp(4, 10, d), y: hip.y - 58 };
+      const neck = { x: shoulder.x + 2, y: shoulder.y - 9 }, head = { x: shoulder.x + 4, y: shoulder.y - 22 };
+      const farAnkle = isBulg ? { x: 76, y: 180 } : { x: 84, y: 226 };
+      const farLeg = solveIK(hip.x, hip.y, farAnkle.x, farAnkle.y, 50, 50, -1);
+      const elbow = { x: shoulder.x + 2, y: shoulder.y + 32 }, hand = { x: shoulder.x + 4, y: shoulder.y + 62 };
+      return {
+        view: 'side', floorY, eqType: isBulg ? 'rear_box' : 'barbell_free', isDB: true,
+        head, neck, shoulder, hip, knee: { x: knee.jx, y: knee.jy }, ankle, foot,
+        farKnee: { x: farLeg.jx, y: farLeg.jy }, farAnkle,
+        elbow, hand,
+        trackPoint: hip,
+        angleCheck: { a: hip, j: { x: knee.jx, y: knee.jy }, b: ankle },
+        muscles: [{ type: 'quad', a: hip, b: { x: knee.jx, y: knee.jy } }],
+        tension: 0.28 + 0.72 * d,
+        phases: ['Naik', 'Turun']
+      };
+    }
+
+    // 19. LEG EXTENSION & SEATED/LYING LEG CURL
+    if (pattern === 'leg_ext' || pattern === 'seated_leg_curl' || pattern === 'lying_leg_curl') {
+      if (pattern === 'lying_leg_curl') {
+        const head = { x: 72, y: 146 }, neck = { x: 88, y: 152 }, shoulder = { x: 102, y: 156 };
+        const hip = { x: 150, y: 158 }, knee = { x: 196, y: 162 };
+        const shinRad = lerp(0.05, -1.65, p);
+        const ankle = { x: knee.x + Math.cos(shinRad) * 50, y: knee.y + Math.sin(shinRad) * 50 };
+        const foot = { x: ankle.x + 8, y: ankle.y + 10 };
+        const elbow = { x: 96, y: 174 }, hand = { x: 82, y: 184 };
+        return {
+          view: 'side', floorY, eqType: 'lying_curl_mach', p, pivot: knee, shinRad,
+          head, neck, shoulder, hip, knee, ankle, foot, elbow, hand,
+          trackPoint: ankle,
+          angleCheck: { a: hip, j: knee, b: ankle },
+          muscles: [{ type: 'seg', a: hip, b: knee, w: 10 }],
+          tension: 0.22 + 0.78 * p,
+          phases: ['Curl', 'Luruskan']
+        };
+      }
+      const isExt = pattern === 'leg_ext';
+      const hip = { x: 105, y: 158 }, shoulder = { x: 91, y: 100 }, neck = { x: 94, y: 90 }, head = { x: 99, y: 76 };
+      const knee = { x: 156, y: 160 }, pivot = { x: 156, y: 162 };
+      const shinRad = isExt ? lerp(1.52, 0.12, p) : lerp(0.14, 1.56, p);
+      const ankle = { x: knee.x + Math.cos(shinRad) * 54, y: knee.y + Math.sin(shinRad) * 54 };
+      const foot = { x: ankle.x + Math.cos(shinRad - 1.35) * 16, y: ankle.y + Math.sin(shinRad - 1.35) * 16 };
+      const hand = { x: 118, y: 166 }, arm = solveIK(shoulder.x, shoulder.y + 4, hand.x, hand.y, 35, 34, 1);
+      return {
+        view: 'side', floorY, eqType: isExt ? 'leg_ext' : 'seated_curl', p, pivot, shinRad,
+        head, neck, shoulder, hip, knee, ankle, foot,
+        elbow: { x: arm.jx, y: arm.jy }, hand: { x: arm.ex, y: arm.ey },
+        trackPoint: ankle,
+        angleCheck: { a: hip, j: knee, b: ankle },
+        muscles: isExt ? [{ type: 'quad', a: hip, b: knee }] : [{ type: 'seg', a: hip, b: knee, w: 10 }],
+        tension: 0.22 + 0.78 * p,
+        phases: [isExt ? 'Angkat' : 'Tarik', isExt ? 'Turun' : 'Luruskan']
+      };
+    }
+
+    // 20. HIP THRUST & GLUTE BRIDGE
+    if (pattern === 'hip_thrust' || pattern === 'glute_bridge') {
+      const isThrust = pattern === 'hip_thrust';
+      const shoulder = { x: 96, y: isThrust ? 158 : 220 }, neck = { x: 84, y: shoulder.y - 6 }, head = { x: 72, y: shoulder.y - 14 };
+      const ankle = { x: 204, y: 226 }, foot = { x: 222, y: 230 };
+      const hipY = isThrust ? lerp(206, 158, p) : lerp(224, 182, p);
+      const hip = { x: 152, y: hipY };
+      const knee = { x: 198, y: lerp(180, 166, p) };
+      const elbow = { x: 116, y: shoulder.y + 12 }, hand = { x: hip.x - 4, y: hip.y - 4 };
+      return {
+        view: 'side', floorY, eqType: isThrust ? 'hip_thrust' : 'floor', bar: hand,
+        head, neck, shoulder, hip, knee, ankle, foot, elbow, hand,
+        trackPoint: hip,
+        angleCheck: { a: shoulder, j: hip, b: knee },
+        muscles: [{ type: 'circle', x: hip.x - 2, y: hip.y + 4, r: 12 }],
+        tension: 0.22 + 0.78 * p,
+        phases: ['Dorong Pinggul', 'Turun']
+      };
+    }
+
+    // 21. GLUTE KICKBACK / HIP EXTENSION
+    if (pattern === 'kickback') {
+      const ankle = { x: 146, y: 226 }, foot = { x: 164, y: 230 }, knee = { x: 148, y: 178 }, hip = { x: 144, y: 132 };
+      const shoulder = { x: 176, y: 92 }, neck = { x: 184, y: 84 }, head = { x: 194, y: 74 };
+      const hand = { x: 206, y: 108 }, elbow = { x: 192, y: 102 };
+      const kA = lerp(1.55, 2.55, p);
+      const farKnee = { x: hip.x + Math.cos(kA) * 48, y: hip.y + Math.sin(kA) * 48 };
+      const farAnkle = { x: farKnee.x + Math.cos(kA) * 46, y: farKnee.y + Math.sin(kA) * 46 };
+      return {
+        view: 'side', floorY, eqType: 'cable_low_right', p, pulley: { x: 212, y: 216 },
+        head, neck, shoulder, hip, knee, ankle, foot, farKnee, farAnkle, elbow, hand,
+        trackPoint: farAnkle,
+        angleCheck: { a: shoulder, j: hip, b: farKnee },
+        muscles: [{ type: 'circle', x: hip.x - 6, y: hip.y + 2, r: 11 }],
+        tension: 0.22 + 0.78 * p,
+        phases: ['Tendang Belakang', 'Kembali']
+      };
+    }
+
+    // 22. CALVES: calf_standing, calf_seated
+    if (pattern === 'calf_standing' || pattern === 'calf_seated') {
+      const isSeated = pattern === 'calf_seated';
+      const lift = lerp(0, 14, p);
+      if (isSeated) {
+        const hip = { x: 108, y: 160 }, shoulder = { x: 106, y: 102 }, neck = { x: 108, y: 92 }, head = { x: 110, y: 78 };
+        const knee = { x: 158, y: 160 - lift }, ankle = { x: 158, y: 216 - lift }, foot = { x: 176, y: 222 };
+        const elbow = { x: 118, y: 136 }, hand = { x: 152, y: 150 - lift };
+        return {
+          view: 'side', floorY, eqType: 'calf_step',
+          head, neck, shoulder, hip, knee, ankle, foot, elbow, hand,
+          trackPoint: ankle,
+          angleCheck: { a: knee, j: ankle, b: foot },
+          muscles: [{ type: 'seg', a: knee, b: ankle, w: 9 }],
+          tension: 0.25 + 0.75 * p,
+          phases: ['Jinjit', 'Turun']
+        };
+      }
+      const ankle = { x: 136, y: 216 - lift }, foot = { x: 154, y: 222 };
+      const knee = { x: 138, y: 168 - lift }, hip = { x: 134, y: 120 - lift };
+      const shoulder = { x: 136, y: 66 - lift }, neck = { x: 136, y: 56 - lift }, head = { x: 138, y: 42 - lift };
+      const elbow = { x: 142, y: 98 - lift }, hand = { x: 142, y: 130 - lift };
+      return {
+        view: 'side', floorY, eqType: 'calf_step',
+        head, neck, shoulder, hip, knee, ankle, foot, elbow, hand,
+        trackPoint: ankle,
+        angleCheck: { a: knee, j: ankle, b: foot },
+        muscles: [{ type: 'seg', a: knee, b: ankle, w: 9 }],
+        tension: 0.25 + 0.75 * p,
+        phases: ['Jinjit', 'Turun']
+      };
+    }
+
+    // 23. CORE: crunch, cable_crunch, hanging_leg_raise, lying_leg_raise, plank, ab_wheel, russian_twist, side_bend
+    if (['crunch', 'cable_crunch', 'hanging_leg_raise', 'lying_leg_raise', 'plank', 'ab_wheel', 'russian_twist', 'side_bend'].includes(pattern)) {
+      if (pattern === 'cable_crunch') {
+        const ankle = { x: 96, y: 228 }, foot = { x: 84, y: 228 }, knee = { x: 134, y: 228 }, hip = { x: 120, y: 174 };
+        const tA = lerp(0.28, 1.48, p);
+        const shoulder = { x: hip.x + Math.sin(tA) * 56, y: hip.y - Math.cos(tA) * 56 };
+        const neck = { x: shoulder.x + Math.sin(tA) * 8, y: shoulder.y - Math.cos(tA) * 8 };
+        const head = { x: neck.x + Math.sin(tA) * 12, y: neck.y - Math.cos(tA) * 12 };
+        const hand = { x: head.x + 6, y: head.y + 8 }, elbow = { x: shoulder.x + 16, y: shoulder.y + 18 };
+        return {
+          view: 'side', floorY, eqType: 'cable_high_right', p, pulley: { x: 196, y: 36 },
+          head, neck, shoulder, hip, knee, ankle, foot, elbow, hand,
+          trackPoint: shoulder,
+          angleCheck: { a: shoulder, j: hip, b: knee },
+          muscles: [{ type: 'lat', a: shoulder, b: hip }],
+          tension: 0.22 + 0.78 * p,
+          phases: ['Crunch', 'Kembali']
+        };
+      }
+      if (pattern === 'hanging_leg_raise') {
+        const hand = { x: 134, y: 34 }, elbow = { x: 134, y: 64 }, shoulder = { x: 134, y: 94 };
+        const neck = { x: 136, y: 84 }, head = { x: 138, y: 70 }, hip = { x: 132, y: 148 };
+        const legA = lerp(1.52, -0.08, p);
+        const knee = { x: hip.x + Math.cos(legA) * 48, y: hip.y + Math.sin(legA) * 48 };
+        const ankle = { x: knee.x + Math.cos(legA) * 44, y: knee.y + Math.sin(legA) * 44 };
+        const foot = { x: ankle.x + 10, y: ankle.y - 4 };
+        return {
+          view: 'side', floorY, eqType: 'pullup_bar',
+          head, neck, shoulder, hip, knee, ankle, foot, elbow, hand,
+          trackPoint: ankle,
+          angleCheck: { a: shoulder, j: hip, b: knee },
+          muscles: [{ type: 'lat', a: { x: 136, y: 112 }, b: { x: 136, y: 148 } }],
+          tension: 0.24 + 0.76 * p,
+          phases: ['Angkat Kaki', 'Turun']
+        };
+      }
+      if (pattern === 'lying_leg_raise') {
+        const head = { x: 66, y: 218 }, neck = { x: 82, y: 222 }, shoulder = { x: 98, y: 222 }, hip = { x: 152, y: 222 };
+        const elbow = { x: 114, y: 226 }, hand = { x: 142, y: 228 };
+        const legA = lerp(-0.10, -1.48, p);
+        const knee = { x: hip.x + Math.cos(legA) * 46, y: hip.y + Math.sin(legA) * 46 };
+        const ankle = { x: knee.x + Math.cos(legA) * 44, y: knee.y + Math.sin(legA) * 44 };
+        const foot = { x: ankle.x + 8, y: ankle.y - 10 };
+        return {
+          view: 'side', floorY, eqType: 'floor',
+          head, neck, shoulder, hip, knee, ankle, foot, elbow, hand,
+          trackPoint: ankle,
+          angleCheck: { a: shoulder, j: hip, b: knee },
+          muscles: [{ type: 'lat', a: { x: 122, y: 218 }, b: hip }],
+          tension: 0.24 + 0.76 * p,
+          phases: ['Angkat Kaki', 'Turun']
+        };
+      }
+      if (pattern === 'plank' || pattern === 'ab_wheel') {
+        const isWheel = pattern === 'ab_wheel';
+        if (isWheel) {
+          const ankle = { x: 204, y: 226 }, foot = { x: 212, y: 230 }, knee = { x: 184, y: 228 };
+          const hip = { x: lerp(176, 134, p), y: lerp(174, 206, p) };
+          const shoulder = { x: lerp(138, 86, p), y: lerp(142, 200, p) };
+          const neck = { x: shoulder.x - 9, y: shoulder.y - 4 }, head = { x: shoulder.x - 20, y: shoulder.y - 10 };
+          const hand = { x: lerp(128, 52, p), y: 226 };
+          const arm = solveIK(shoulder.x, shoulder.y, hand.x, hand.y, 35, 34, -1);
+          return {
+            view: 'side', floorY, eqType: 'ab_wheel',
+            head, neck, shoulder, hip, knee, ankle, foot,
+            elbow: { x: arm.jx, y: arm.jy }, hand: { x: arm.ex, y: arm.ey },
+            trackPoint: hand,
+            angleCheck: { a: hip, j: shoulder, b: { x: arm.jx, y: arm.jy } },
+            muscles: [{ type: 'lat', a: shoulder, b: hip }],
+            tension: 0.28 + 0.72 * p,
+            phases: ['Rollout', 'Tarik']
+          };
+        }
+        const breath = Math.sin(p * Math.PI) * 3;
+        const ankle = { x: 216, y: 226 }, foot = { x: 222, y: 232 };
+        const knee = { x: 176, y: 206 - breath }, hip = { x: 142, y: 188 - breath };
+        const shoulder = { x: 92, y: 184 - breath }, neck = { x: 80, y: 180 - breath }, head = { x: 66, y: 176 - breath };
+        const elbow = { x: 94, y: 228 }, hand = { x: 66, y: 228 };
+        return {
+          view: 'side', floorY, eqType: 'floor',
+          head, neck, shoulder, hip, knee, ankle, foot, elbow, hand,
+          trackPoint: hip,
+          angleCheck: { a: shoulder, j: hip, b: ankle },
+          muscles: [{ type: 'lat', a: shoulder, b: hip }],
+          tension: 0.62 + 0.25 * Math.sin(p * Math.PI),
+          phases: ['Tahan Core', 'Stabil']
+        };
+      }
+      if (pattern === 'russian_twist' || pattern === 'side_bend') {
+        const isTwist = pattern === 'russian_twist';
+        if (isTwist) {
+          const hip = { x: 134, y: 222 }, shoulder = { x: 102, y: 174 }, neck = { x: 96, y: 164 }, head = { x: 90, y: 150 };
+          const knee = { x: 176, y: 192 }, ankle = { x: 212, y: 212 }, foot = { x: 222, y: 202 };
+          const hx = lerp(124, 158, p), hy = lerp(188, 174, p);
+          const arm = solveIK(shoulder.x, shoulder.y, hx, hy, 32, 30, 1);
+          return {
+            view: 'side', floorY, eqType: 'floor', isDB: true,
+            head, neck, shoulder, hip, knee, ankle, foot,
+            elbow: { x: arm.jx, y: arm.jy }, hand: { x: arm.ex, y: arm.ey },
+            trackPoint: { x: arm.ex, y: arm.ey },
+            angleCheck: { a: shoulder, j: hip, b: knee },
+            muscles: [{ type: 'lat', a: shoulder, b: hip }],
+            tension: 0.35 + 0.65 * Math.abs(p - 0.5) * 2,
+            phases: ['Putar Kanan', 'Putar Kiri']
+          };
+        }
+        // side_bend (front view)
+        const tilt = lerp(-0.34, 0.34, p);
+        const hipC = { x: 140, y: 148 };
+        const shC = { x: hipC.x + Math.sin(tilt) * 56, y: hipC.y - Math.cos(tilt) * 56 };
+        const shL = { x: shC.x - 22 * Math.cos(tilt), y: shC.y - 22 * Math.sin(tilt) };
+        const shR = { x: shC.x + 22 * Math.cos(tilt), y: shC.y + 22 * Math.sin(tilt) };
+        return {
+          view: 'front', floorY, eqType: 'dumbbells_front',
+          head: { x: shC.x + Math.sin(tilt) * 22, y: shC.y - Math.cos(tilt) * 22 },
+          shL, shR, hipL: { x: 124, y: 148 }, hipR: { x: 156, y: 148 },
+          kneeL: { x: 122, y: 190 }, kneeR: { x: 158, y: 190 }, ankL: { x: 120, y: 228 }, ankR: { x: 160, y: 228 },
+          elbL: { x: shL.x - 4, y: shL.y + 30 }, elbR: { x: shR.x + 4, y: shR.y + 30 },
+          handL: { x: shL.x - 4, y: shL.y + 62 }, handR: { x: shR.x + 4, y: shR.y + 62 },
+          trackPoint: { x: shR.x + 4, y: shR.y + 62 },
+          muscles: [{ type: 'seg', a: shR, b: { x: 156, y: 148 }, w: 8 }],
+          tension: 0.25 + 0.75 * Math.abs(p - 0.5) * 2,
+          phases: ['Tekuk Samping', 'Kembali']
+        };
+      }
+      // crunch
+      const hip = { x: 144, y: 222 }, knee = { x: 184, y: 182 }, ankle = { x: 214, y: 226 }, foot = { x: 230, y: 230 };
+      const tA = lerp(0.08, 0.85, p);
+      const shoulder = { x: hip.x - Math.cos(tA) * 54, y: hip.y - Math.sin(tA) * 54 };
+      const neck = { x: shoulder.x - Math.cos(tA) * 9, y: shoulder.y - Math.sin(tA) * 9 };
+      const head = { x: neck.x - Math.cos(tA) * 14, y: neck.y - Math.sin(tA) * 14 };
+      const hand = { x: head.x + 8, y: head.y - 4 }, elbow = { x: shoulder.x + 12, y: shoulder.y - 20 };
+      return {
+        view: 'side', floorY, eqType: 'floor',
+        head, neck, shoulder, hip, knee, ankle, foot, elbow, hand,
+        trackPoint: shoulder,
+        angleCheck: { a: shoulder, j: hip, b: knee },
+        muscles: [{ type: 'lat', a: { x: lerp(shoulder.x, hip.x, 0.3), y: lerp(shoulder.y, hip.y, 0.3) - 4 }, b: hip }],
+        tension: 0.22 + 0.78 * p,
+        phases: ['Crunch', 'Turun']
+      };
+    }
+
+    // 24. CARDIO & CONDITIONING: treadmill, stairmaster, bike, rowing_mach, kb_swing, burpee, clean_press, farmer_walk, boxing, swimming
+    if (pattern === 'bike') {
+      const hip = { x: 112, y: 142 }, shoulder = { x: 138, y: 92 }, neck = { x: 144, y: 84 }, head = { x: 152, y: 72 };
+      const hand = { x: 176, y: 102 }, arm = solveIK(shoulder.x, shoulder.y, hand.x, hand.y, 32, 30, 1);
+      const pedalC = { x: 140, y: 196 };
+      const a1 = p * Math.PI * 2;
+      const ankle = { x: pedalC.x + Math.cos(a1) * 18, y: pedalC.y + Math.sin(a1) * 18 };
+      const farAnkle = { x: pedalC.x - Math.cos(a1) * 18, y: pedalC.y - Math.sin(a1) * 18 };
+      const leg1 = solveIK(hip.x, hip.y, ankle.x, ankle.y, 44, 42, -1);
+      const leg2 = solveIK(hip.x, hip.y, farAnkle.x, farAnkle.y, 44, 42, -1);
+      return {
+        view: 'side', floorY, eqType: 'bike', pedalC,
+        head, neck, shoulder, hip,
+        knee: { x: leg1.jx, y: leg1.jy }, ankle, foot: { x: ankle.x + 14, y: ankle.y + 4 },
+        farKnee: { x: leg2.jx, y: leg2.jy }, farAnkle,
+        elbow: { x: arm.jx, y: arm.jy }, hand: { x: arm.ex, y: arm.ey },
+        trackPoint: ankle,
+        angleCheck: { a: hip, j: { x: leg1.jx, y: leg1.jy }, b: ankle },
+        muscles: [{ type: 'quad', a: hip, b: { x: leg1.jx, y: leg1.jy } }],
+        tension: 0.45 + 0.45 * (0.5 + 0.5 * Math.sin(a1)),
+        phases: ['Kayuh', 'Ritme']
+      };
+    }
+
+    if (pattern === 'rowing_mach') {
+      const slide = lerp(150, 96, p);
+      const hip = { x: slide, y: 190 };
+      const tA = lerp(0.32, -0.32, p);
+      const shoulder = { x: hip.x + Math.sin(tA) * 54, y: hip.y - Math.cos(tA) * 54 };
+      const neck = { x: shoulder.x + 2, y: shoulder.y - 9 }, head = { x: shoulder.x + 4, y: shoulder.y - 22 };
+      const ankle = { x: 186, y: 204 }, foot = { x: 196, y: 192 };
+      const leg = solveIK(hip.x, hip.y, ankle.x, ankle.y, 48, 46, -1);
+      const hx = lerp(184, shoulder.x + 16, p), hy = lerp(164, shoulder.y + 30, p);
+      const arm = solveIK(shoulder.x, shoulder.y, hx, hy, 34, 32, 1);
+      return {
+        view: 'side', floorY, eqType: 'rower', pulley: { x: 212, y: 164 },
+        head, neck, shoulder, hip, knee: { x: leg.jx, y: leg.jy }, ankle, foot,
+        elbow: { x: arm.jx, y: arm.jy }, hand: { x: arm.ex, y: arm.ey },
+        trackPoint: { x: arm.ex, y: arm.ey },
+        angleCheck: { a: shoulder, j: { x: arm.jx, y: arm.jy }, b: { x: arm.ex, y: arm.ey } },
+        muscles: [{ type: 'lat', a: shoulder, b: hip }, { type: 'quad', a: hip, b: { x: leg.jx, y: leg.jy } }],
+        tension: 0.25 + 0.75 * p,
+        phases: ['Drive', 'Recovery']
+      };
+    }
+
+    if (pattern === 'kb_swing') {
+      const d = 1 - p;
+      const ankle = { x: 132, y: 226 }, foot = { x: 152, y: 230 };
+      const shinA = lerp(0.06, 0.22, d), thighA = lerp(-0.08, -0.74, d), torsoA = lerp(0.05, 0.96, d);
+      const knee = { x: ankle.x + Math.sin(shinA) * 50, y: ankle.y - Math.cos(shinA) * 50 };
+      const hip = { x: knee.x + Math.sin(thighA) * 52, y: knee.y - Math.cos(thighA) * 52 };
+      const shoulder = { x: hip.x + Math.sin(torsoA) * 58, y: hip.y - Math.cos(torsoA) * 58 };
+      const neck = { x: shoulder.x + 4, y: shoulder.y - 8 }, head = { x: neck.x + 6, y: neck.y - 13 };
+      const armA = lerp(2.05, -0.08, p);
+      const hand = { x: shoulder.x + Math.cos(armA) * 62, y: shoulder.y + Math.sin(armA) * 62 };
+      const elbow = { x: lerp(shoulder.x, hand.x, 0.5), y: lerp(shoulder.y, hand.y, 0.5) };
+      return {
+        view: 'side', floorY, eqType: 'kettlebell',
+        head, neck, shoulder, hip, knee, ankle, foot, elbow, hand,
+        trackPoint: hand,
+        angleCheck: { a: shoulder, j: hip, b: knee },
+        muscles: [{ type: 'circle', x: hip.x - 5, y: hip.y + 2, r: 11 }, { type: 'seg', a: hip, b: knee, w: 9 }],
+        tension: 0.25 + 0.75 * p,
+        phases: ['Ayun', 'Hinge']
+      };
+    }
+
+    if (pattern === 'clean_press') {
+      const d = 1 - p;
+      const ankle = { x: 136, y: 226 }, foot = { x: 156, y: 230 };
+      const shinA = lerp(0.05, 0.34, d), thighA = lerp(-0.08, -1.05, d), torsoA = lerp(0.05, 0.72, d);
+      const knee = { x: ankle.x + Math.sin(shinA) * 50, y: ankle.y - Math.cos(shinA) * 50 };
+      const hip = { x: knee.x + Math.sin(thighA) * 52, y: knee.y - Math.cos(thighA) * 52 };
+      const shoulder = { x: hip.x + Math.sin(torsoA) * 58, y: hip.y - Math.cos(torsoA) * 58 };
+      const neck = { x: shoulder.x + 2, y: shoulder.y - 9 }, head = { x: neck.x + 4, y: neck.y - 13 };
+      const hx = shoulder.x + lerp(12, 4, p);
+      const hy = lerp(196, shoulder.y - 62, p);
+      const arm = solveIK(shoulder.x, shoulder.y, hx, hy, 34, 34, 1);
+      return {
+        view: 'side', floorY, eqType: 'barbell_free', isDB,
+        head, neck, shoulder, hip, knee, ankle, foot,
+        elbow: { x: arm.jx, y: arm.jy }, hand: { x: arm.ex, y: arm.ey },
+        trackPoint: { x: arm.ex, y: arm.ey },
+        angleCheck: { a: shoulder, j: { x: arm.jx, y: arm.jy }, b: { x: arm.ex, y: arm.ey } },
+        muscles: [{ type: 'quad', a: hip, b: knee }, { type: 'circle', x: shoulder.x, y: shoulder.y, r: 9 }],
+        tension: 0.3 + 0.7 * p,
+        phases: ['Explosive', 'Reset']
+      };
+    }
+
+    if (pattern === 'burpee') {
+      // p=0 plank/floor -> p=1 jump overhead
+      const hop = p > 0.7 ? (p - 0.7) * 60 : 0;
+      const ankle = { x: lerp(210, 140, p), y: 226 - hop }, foot = { x: ankle.x + 14, y: ankle.y + 4 };
+      const hip = { x: lerp(148, 138, p), y: lerp(192, 130 - hop, p) };
+      const knee = solveIK(hip.x, hip.y, ankle.x, ankle.y, 48, 48, -1);
+      const shoulder = { x: lerp(96, 140, p), y: lerp(182, 74 - hop, p) };
+      const neck = { x: shoulder.x + lerp(-8, 2, p), y: shoulder.y - lerp(4, 9, p) };
+      const head = { x: neck.x + lerp(-12, 2, p), y: neck.y - lerp(4, 13, p) };
+      const hx = lerp(94, 144, p), hy = lerp(228, 24 - hop * 0.5, p);
+      const arm = solveIK(shoulder.x, shoulder.y, hx, hy, 34, 34, -1);
+      return {
+        view: 'side', floorY, eqType: 'floor',
+        head, neck, shoulder, hip, knee: { x: knee.jx, y: knee.jy }, ankle, foot,
+        elbow: { x: arm.jx, y: arm.jy }, hand: { x: arm.ex, y: arm.ey },
+        trackPoint: shoulder,
+        angleCheck: { a: shoulder, j: hip, b: { x: knee.jx, y: knee.jy } },
+        muscles: [{ type: 'quad', a: hip, b: { x: knee.jx, y: knee.jy } }, { type: 'chest', a: shoulder, b: { x: shoulder.x + 18, y: shoulder.y + 10 } }],
+        tension: 0.35 + 0.65 * p,
+        phases: ['Lompat', 'Turun']
+      };
+    }
+
+    if (pattern === 'boxing') {
+      const ankle = { x: 132, y: 226 }, foot = { x: 150, y: 230 }, knee = { x: 140, y: 178 }, hip = { x: 126, y: 130 };
+      const farAnkle = { x: 96, y: 226 }, farKnee = { x: 108, y: 180 };
+      const shoulder = { x: 134, y: 78 }, neck = { x: 138, y: 68 }, head = { x: 142, y: 55 };
+      const hx = lerp(164, 206, p), hy = lerp(74, 68, p);
+      const arm = solveIK(shoulder.x, shoulder.y, hx, hy, 35, 34, 1);
+      return {
+        view: 'side', floorY, eqType: 'heavy_bag',
+        head, neck, shoulder, hip, knee, ankle, foot, farKnee, farAnkle,
+        elbow: { x: arm.jx, y: arm.jy }, hand: { x: arm.ex, y: arm.ey },
+        trackPoint: { x: arm.ex, y: arm.ey },
+        angleCheck: { a: shoulder, j: { x: arm.jx, y: arm.jy }, b: { x: arm.ex, y: arm.ey } },
+        muscles: [{ type: 'circle', x: shoulder.x, y: shoulder.y, r: 10 }],
+        tension: 0.3 + 0.7 * p,
+        phases: ['Jab / Cross', 'Guard']
+      };
+    }
+
+    if (pattern === 'swimming') {
+      const shoulder = { x: 162, y: 134 }, neck = { x: 176, y: 132 }, head = { x: 190, y: 128 };
+      const hip = { x: 106, y: 138 };
+      const kick = Math.sin(p * Math.PI * 2) * 14;
+      const knee = { x: 70, y: 142 + kick * 0.5 }, ankle = { x: 38, y: 146 + kick }, foot = { x: 26, y: 150 + kick };
+      const farKnee = { x: 70, y: 142 - kick * 0.5 }, farAnkle = { x: 38, y: 146 - kick };
+      const a = p * Math.PI * 2;
+      const hx = shoulder.x + Math.cos(a) * 56, hy = shoulder.y + Math.sin(a) * 44;
+      const arm = solveIK(shoulder.x, shoulder.y, hx, hy, 32, 30, 1);
+      return {
+        view: 'side', floorY, eqType: 'water',
+        head, neck, shoulder, hip, knee, ankle, foot, farKnee, farAnkle,
+        elbow: { x: arm.jx, y: arm.jy }, hand: { x: arm.ex, y: arm.ey },
+        trackPoint: { x: arm.ex, y: arm.ey },
+        angleCheck: { a: hip, j: shoulder, b: { x: arm.jx, y: arm.jy } },
+        muscles: [{ type: 'lat', a: shoulder, b: hip }],
+        tension: 0.4 + 0.55 * (0.5 + 0.5 * Math.sin(a)),
+        phases: ['Kayuh', 'Stroke']
+      };
+    }
+
+    // Default Cardio stride: treadmill, stairmaster, farmer_walk
+    const isStair = pattern === 'stairmaster';
+    const isWalk = pattern === 'farmer_walk';
+    const cyc = p * Math.PI * 2;
+    const bounce = isWalk ? Math.abs(Math.sin(cyc)) * 3 : Math.abs(Math.sin(cyc)) * 7;
+    const hip = { x: 132, y: 128 - bounce };
+    const lean = isWalk ? 0.04 : 0.16;
+    const shoulder = { x: hip.x + Math.sin(lean) * 56, y: hip.y - Math.cos(lean) * 56 };
+    const neck = { x: shoulder.x + 3, y: shoulder.y - 9 }, head = { x: neck.x + 5, y: neck.y - 13 };
+    const stride = isWalk ? 24 : 34;
+    const lift1 = Math.max(0, Math.sin(cyc)) * (isStair ? 30 : 18);
+    const lift2 = Math.max(0, -Math.sin(cyc)) * (isStair ? 30 : 18);
+    const ank1 = { x: hip.x + Math.cos(cyc) * stride, y: 224 - lift1 };
+    const ank2 = { x: hip.x - Math.cos(cyc) * stride, y: 224 - lift2 };
+    const leg1 = solveIK(hip.x, hip.y, ank1.x, ank1.y, 49, 48, -1);
+    const leg2 = solveIK(hip.x, hip.y, ank2.x, ank2.y, 49, 48, -1);
+    const hand = isWalk
+      ? { x: shoulder.x + 4, y: shoulder.y + 62 }
+      : { x: shoulder.x + Math.cos(cyc + Math.PI) * 24 + 14, y: shoulder.y + 38 - Math.sin(cyc) * 10 };
+    const arm = solveIK(shoulder.x, shoulder.y, hand.x, hand.y, 32, 30, 1);
+    return {
+      view: 'side', floorY, eqType: isWalk ? 'barbell_free' : isStair ? 'stairmaster' : 'treadmill', isDB: isWalk,
+      head, neck, shoulder, hip,
+      knee: { x: leg1.jx, y: leg1.jy }, ankle: ank1, foot: { x: ank1.x + 14, y: ank1.y + 4 },
+      farKnee: { x: leg2.jx, y: leg2.jy }, farAnkle: ank2,
+      elbow: { x: arm.jx, y: arm.jy }, hand: { x: arm.ex, y: arm.ey },
+      trackPoint: isWalk ? shoulder : ank1,
+      angleCheck: { a: hip, j: { x: leg1.jx, y: leg1.jy }, b: ank1 },
+      muscles: [{ type: 'quad', a: hip, b: { x: leg1.jx, y: leg1.jy } }],
+      tension: 0.42 + 0.52 * Math.abs(Math.sin(cyc)),
+      phases: [isWalk ? 'Langkah' : 'Stride', 'Ritme']
+    };
+  }
+
+  // =========================================================================
+  // CANVAS 2.5D KINESIOLOGY TELEMETRY BLUEPRINT RENDERER (+ LIVE TENSION BAR!)
+  // =========================================================================
+  function isLightTheme() {
+    return typeof document !== 'undefined' && document.documentElement.dataset.theme === 'light';
+  }
+
+  function getPalette(light) {
+    if (light) {
+      return {
+        bg: '#f1f5f9',
+        grid: 'rgba(15, 23, 42, 0.075)',
+        floor: '#cbd5e1',
+        primary: '#2563eb',
+        accent: '#2563eb',
+        text: '#09090b',
+        muted: '#64748b',
+        shellFill: 'rgba(15, 23, 42, 0.065)',
+        shellStroke: 'rgba(15, 23, 42, 0.28)',
+        bone: '#0f172a',
+        boneFar: 'rgba(15, 23, 42, 0.32)',
+        eqFill: 'rgba(15, 23, 42, 0.07)',
+        eqPad: 'rgba(15, 23, 42, 0.13)',
+        eqStroke: 'rgba(15, 23, 42, 0.34)',
+        hudBg: 'rgba(255, 255, 255, 0.88)',
+        barBg: 'rgba(15, 23, 42, 0.12)'
+      };
+    }
+    return {
+      bg: '#0c0c0f',
+      grid: 'rgba(255, 255, 255, 0.055)',
+      floor: '#27272a',
+      primary: '#3b82f6',
+      accent: '#60a5fa',
+      text: '#fafafa',
+      muted: '#9ca3af',
+      shellFill: 'rgba(255, 255, 255, 0.065)',
+      shellStroke: 'rgba(255, 255, 255, 0.24)',
+      bone: '#e4e4e7',
+      boneFar: 'rgba(228, 228, 231, 0.32)',
+      eqFill: 'rgba(148, 163, 184, 0.06)',
+      eqPad: 'rgba(148, 163, 184, 0.13)',
+      eqStroke: 'rgba(148, 163, 184, 0.36)',
+      hudBg: 'rgba(9, 9, 11, 0.84)',
+      barBg: 'rgba(255, 255, 255, 0.12)'
+    };
+  }
+
+  function drawTaperedLimb(ctx, ax, ay, bx, by, r1, r2) {
+    const dx = bx - ax, dy = by - ay;
+    const len = Math.hypot(dx, dy) || 1;
+    const nx = -dy / len, ny = dx / len;
+    const ang = Math.atan2(dy, dx);
+    ctx.beginPath();
+    ctx.moveTo(ax + nx * r1, ay + ny * r1);
+    ctx.lineTo(bx + nx * r2, by + ny * r2);
+    ctx.arc(bx, by, r2, ang + Math.PI / 2, ang - Math.PI / 2, true);
+    ctx.lineTo(ax - nx * r1, ay - ny * r1);
+    ctx.arc(ax, ay, r1, ang - Math.PI / 2, ang + Math.PI / 2, true);
+    ctx.closePath();
+  }
+
+  function drawTorsoShape(ctx, sh, hp, chestR, waistR) {
+    const dx = hp.x - sh.x, dy = hp.y - sh.y;
+    const len = Math.hypot(dx, dy) || 1;
+    const nx = -dy / len, ny = dx / len;
+    const mx = lerp(sh.x, hp.x, 0.45), my = lerp(sh.y, hp.y, 0.45);
+    const ang = Math.atan2(dy, dx);
+    ctx.beginPath();
+    ctx.moveTo(sh.x + nx * chestR, sh.y + ny * chestR);
+    ctx.quadraticCurveTo(mx + nx * (chestR * 0.9), my + ny * (chestR * 0.9), hp.x + nx * waistR, hp.y + ny * waistR);
+    ctx.arc(hp.x, hp.y, waistR, ang + Math.PI / 2, ang - Math.PI / 2, true);
+    ctx.quadraticCurveTo(mx - nx * (waistR * 0.85), my - ny * (waistR * 0.85), sh.x - nx * (chestR * 0.88), sh.y - ny * (chestR * 0.88));
+    ctx.arc(sh.x, sh.y, chestR * 0.94, ang - Math.PI / 2, ang + Math.PI / 2, true);
+    ctx.closePath();
+  }
+
+  function drawRoundedRect(ctx, x, y, w, h, r) {
+    const rr = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + rr, y);
+    ctx.arcTo(x + w, y, x + w, y + h, rr);
+    ctx.arcTo(x + w, y + h, x, y + h, rr);
+    ctx.arcTo(x, y + h, x, y, rr);
+    ctx.arcTo(x, y, x + w, y, rr);
+    ctx.closePath();
+  }
+
+  function drawBlueprintEquipmentBack(ctx, rig, theme) {
+    ctx.save();
+    // Floor baseline
+    ctx.strokeStyle = theme.floor;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(20, rig.floorY);
+    ctx.lineTo(260, rig.floorY);
+    ctx.stroke();
+
+    const box = (x, y, w, h, r = 3, pad = false) => {
+      drawRoundedRect(ctx, x, y, w, h, r);
+      ctx.fillStyle = pad ? theme.eqPad : theme.eqFill;
+      ctx.fill();
+      ctx.strokeStyle = theme.eqStroke;
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+    };
+
+    const t = rig.eqType;
+    if (t === 'flat_bench') {
+      box(68, 78, 8, 158, 2);
+      box(86, 178, 9, 58, 2); box(174, 178, 9, 58, 2);
+      box(58, 166, 134, 13, 4, true);
+    } else if (t === 'incline_bench') {
+      box(78, 180, 9, 56, 2); box(156, 180, 9, 56, 2);
+      box(144, 174, 48, 11, 3, true);
+      ctx.save(); ctx.translate(148, 176); ctx.rotate(0.72);
+      box(-96, -12, 98, 12, 4, true); ctx.restore();
+    } else if (t === 'decline_bench') {
+      box(82, 178, 9, 58, 2); box(178, 164, 9, 72, 2);
+      ctx.save(); ctx.translate(174, 154); ctx.rotate(-0.28);
+      box(-114, 0, 122, 12, 4, true); ctx.restore();
+    } else if (t === 'squat_rack') {
+      box(58, 34, 8, 202, 2);
+      box(66, 150, 38, 5, 2);
+    } else if (t === 'chest_mach') {
+      box(66, 62, 10, 174, 2);
+      const lift = (rig.p || 0) * 28;
+      box(42, 146 - lift, 22, 34, 3, true);
+      box(80, 100, 12, 74, 4, true);
+      box(86, 172, 62, 11, 4, true);
+      box(112, 183, 9, 53, 2);
+    } else if (t === 'pulldown') {
+      box(196, 22, 10, 214, 2); box(132, 20, 74, 8, 2);
+      const lift = (rig.p || 0) * 34;
+      box(208, 136 - lift, 26, 40, 3, true);
+      box(208, 180, 26, 50, 3);
+      ctx.strokeStyle = theme.accent; ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(rig.hand.x, rig.hand.y); ctx.lineTo(rig.pulley.x, rig.pulley.y);
+      ctx.lineTo(220, 26); ctx.lineTo(220, 136 - lift); ctx.stroke();
+      box(92, 169, 64, 11, 4, true); box(116, 180, 9, 56, 2);
+    } else if (t === 'leg_ext' || t === 'seated_curl') {
+      box(44, 62, 8, 174, 2);
+      const lift = (rig.p || 0) * 32;
+      box(54, 144 - lift, 24, 34, 3, true);
+      box(54, 182, 24, 48, 3);
+      box(96, 176, 10, 60, 2); box(146, 176, 10, 60, 2);
+      box(84, 166, 78, 12, 4, true);
+      ctx.save(); ctx.translate(88, 168); ctx.rotate(-0.22);
+      box(-12, -78, 13, 78, 4, true); ctx.restore();
+      ctx.strokeStyle = theme.accent; ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(rig.pivot.x, rig.pivot.y + 8); ctx.lineTo(66, 170); ctx.lineTo(66, 144 - lift); ctx.stroke();
+    } else if (t === 'lying_curl_mach') {
+      box(54, 164, 146, 12, 4, true);
+      box(78, 176, 10, 60, 2); box(172, 176, 10, 60, 2);
+    } else if (t === 'seated_row' || t === 'cable_high_right' || t === 'cable_low_right' || t === 'cable_low_left') {
+      const isLeft = t === 'cable_low_left';
+      const tx = isLeft ? 54 : 210;
+      box(tx, 26, 10, 210, 2);
+      const lift = (rig.p || 0) * 30;
+      box(isLeft ? 30 : 222, 144 - lift, 22, 34, 3, true);
+      if (t === 'seated_row') {
+        box(78, 190, 68, 10, 4, true); box(106, 200, 9, 36, 2);
+      }
+      if (rig.pulley) {
+        const targetPt = (t === 'cable_low_right' && rig.farAnkle) ? rig.farAnkle : rig.hand;
+        ctx.strokeStyle = theme.accent; ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(targetPt.x, targetPt.y);
+        ctx.lineTo(rig.pulley.x, rig.pulley.y);
+        ctx.stroke();
+      }
+    } else if (t === 'cable_dual_high' || t === 'cable_dual_low') {
+      box(34, 26, 10, 210, 2); box(236, 26, 10, 210, 2);
+      const py = t === 'cable_dual_low' ? 214 : 46;
+      ctx.strokeStyle = theme.accent; ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(44, py); ctx.lineTo(rig.handL.x, rig.handL.y);
+      ctx.moveTo(236, py); ctx.lineTo(rig.handR.x, rig.handR.y);
+      ctx.stroke();
+    } else if (t === 'pullup_bar') {
+      box(86, 24, 8, 212, 2); box(186, 24, 8, 212, 2);
+      box(86, 28, 108, 7, 3, true);
+    } else if (t === 'dip_bars') {
+      box(116, 126, 8, 110, 2); box(156, 126, 8, 110, 2);
+      box(106, 124, 68, 7, 3, true);
+    } else if (t === 'bench_dip' || t === 'hip_thrust' || t === 'rear_box') {
+      const bx = t === 'rear_box' ? 50 : 54;
+      const by = t === 'rear_box' ? 182 : 164;
+      box(bx, by, 54, 236 - by, 4, true);
+    } else if (t === 'roman_chair') {
+      box(116, 140, 22, 12, 4, true);
+      ctx.strokeStyle = theme.eqStroke; ctx.lineWidth = 5;
+      ctx.beginPath(); ctx.moveTo(124, 152); ctx.lineTo(100, 234); ctx.moveTo(124, 152); ctx.lineTo(148, 234); ctx.stroke();
+    } else if (t === 'preacher') {
+      box(86, 174, 52, 10, 4, true); box(106, 184, 9, 52, 2);
+      ctx.save(); ctx.translate(152, 146); ctx.rotate(-0.68);
+      box(-32, -8, 42, 10, 4, true); ctx.restore();
+      box(144, 148, 9, 88, 2);
+    } else if (t === 'seated_bench' || t === 'bench_front' || t === 'pec_deck' || t === 'hip_mach') {
+      box(86, 172, 68, 11, 4, true); box(114, 183, 9, 53, 2);
+    } else if (t === 'low_bar') {
+      box(114, 132, 8, 104, 2);
+    } else if (t === 'incline_row') {
+      ctx.save(); ctx.translate(120, 148); ctx.rotate(-0.68);
+      box(-14, -46, 12, 68, 4, true); ctx.restore();
+      box(134, 142, 9, 94, 2);
+    } else if (t === 'leg_press') {
+      ctx.strokeStyle = theme.eqStroke; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.moveTo(116, 198); ctx.lineTo(222, 92); ctx.stroke();
+      box(48, 134, 14, 62, 4, true); box(56, 192, 54, 12, 4, true);
+      if (rig.ankle) {
+        ctx.save(); ctx.translate(rig.ankle.x + 16, rig.ankle.y - 6); ctx.rotate(-0.78);
+        box(-6, -24, 12, 48, 3, true); ctx.restore();
+      }
+    } else if (t === 'calf_step') {
+      box(122, 224, 48, 12, 3, true);
+    } else if (t === 'treadmill') {
+      box(68, 226, 144, 10, 3, true); box(188, 126, 8, 104, 2); box(176, 122, 30, 10, 3, true);
+    } else if (t === 'stairmaster') {
+      box(102, 212, 74, 24, 3); box(118, 192, 58, 20, 3); box(176, 112, 8, 124, 2);
+    } else if (t === 'bike') {
+      box(98, 150, 30, 8, 3, true); box(109, 158, 8, 76, 2);
+      box(164, 104, 8, 130, 2); box(156, 100, 28, 7, 3, true);
+      if (rig.pedalC) {
+        ctx.beginPath(); ctx.arc(rig.pedalC.x, rig.pedalC.y, 18, 0, Math.PI * 2);
+        ctx.strokeStyle = theme.eqStroke; ctx.lineWidth = 1.6; ctx.stroke();
+      }
+    } else if (t === 'rower') {
+      box(64, 204, 154, 8, 2);
+      ctx.beginPath(); ctx.arc(210, 184, 22, 0, Math.PI * 2);
+      ctx.fillStyle = theme.eqPad; ctx.fill(); ctx.strokeStyle = theme.eqStroke; ctx.stroke();
+      ctx.strokeStyle = theme.accent; ctx.lineWidth = 1.8;
+      ctx.beginPath(); ctx.moveTo(rig.hand.x, rig.hand.y); ctx.lineTo(208, 166); ctx.stroke();
+    } else if (t === 'heavy_bag') {
+      box(204, 34, 28, 96, 8, true);
+      ctx.strokeStyle = theme.eqStroke; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(218, 10); ctx.lineTo(218, 34); ctx.stroke();
+    } else if (t === 'water') {
+      ctx.strokeStyle = 'rgba(59,130,246,0.35)'; ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      for (let x = 24; x <= 256; x += 18) {
+        ctx.quadraticCurveTo(x + 9, 130, x + 18, 138);
+      }
+      ctx.stroke();
+    } else if (t === 'jump_rope' && rig.ropeY !== undefined) {
+      ctx.strokeStyle = theme.accent; ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(rig.handL.x, rig.handL.y);
+      ctx.quadraticCurveTo(140, rig.ropeY, rig.handR.x, rig.handR.y);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawBlueprintEquipmentFront(ctx, rig, theme) {
+    ctx.save();
+    const t = rig.eqType;
+    if (['flat_bench', 'incline_bench', 'decline_bench', 'floor_press', 'squat_rack', 'barbell_free', 'goblet', 'hip_thrust', 'kettlebell', 'ab_wheel'].includes(t)) {
+      const pt = rig.bar || rig.hand;
+      if (pt) {
+        if (t === 'ab_wheel') {
+          ctx.beginPath(); ctx.arc(pt.x, pt.y, 12, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(59,130,246,0.16)'; ctx.fill();
+          ctx.strokeStyle = theme.accent; ctx.lineWidth = 2.2; ctx.stroke();
+        } else if (t === 'kettlebell') {
+          ctx.beginPath(); ctx.arc(pt.x, pt.y + 10, 11, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(59,130,246,0.16)'; ctx.fill();
+          ctx.strokeStyle = theme.accent; ctx.lineWidth = 2; ctx.stroke();
+        } else if (rig.isDB || t === 'goblet') {
+          drawRoundedRect(ctx, pt.x - 10, pt.y - 7, 20, 14, 3);
+          ctx.fillStyle = 'rgba(59,130,246,0.16)'; ctx.fill();
+          ctx.strokeStyle = theme.accent; ctx.lineWidth = 1.8; ctx.stroke();
+        } else {
+          ctx.beginPath(); ctx.arc(pt.x, pt.y, 20, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(59,130,246,0.10)'; ctx.fill();
+          ctx.strokeStyle = theme.accent; ctx.lineWidth = 2; ctx.stroke();
+          ctx.beginPath(); ctx.arc(pt.x, pt.y, 5, 0, Math.PI * 2);
+          ctx.fillStyle = theme.bone; ctx.fill();
+        }
+      }
+    } else if (t === 'leg_ext' || t === 'seated_curl' || t === 'lying_curl_mach') {
+      const padX = rig.knee.x + Math.cos(rig.shinRad) * 44;
+      const padY = rig.knee.y + Math.sin(rig.shinRad) * 44;
+      ctx.strokeStyle = theme.accent; ctx.lineWidth = 3.5; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(rig.pivot.x, rig.pivot.y); ctx.lineTo(padX, padY); ctx.stroke();
+      const side = t === 'leg_ext' ? 1 : -1;
+      const rx = padX + Math.sin(rig.shinRad) * 8 * side;
+      const ry = padY - Math.cos(rig.shinRad) * 8 * side;
+      ctx.beginPath(); ctx.arc(rx, ry, 7.5, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(59,130,246,0.22)'; ctx.fill();
+      ctx.strokeStyle = theme.accent; ctx.lineWidth = 1.8; ctx.stroke();
+    } else if (t === 'dumbbells_front' && rig.handL && rig.handR) {
+      [rig.handL, rig.handR].forEach((pt) => {
+        drawRoundedRect(ctx, pt.x - 9, pt.y - 5, 18, 10, 3);
+        ctx.fillStyle = 'rgba(59,130,246,0.16)'; ctx.fill();
+        ctx.strokeStyle = theme.accent; ctx.lineWidth = 1.8; ctx.stroke();
+      });
+    } else if (t === 'pulldown' && rig.hand) {
+      ctx.strokeStyle = theme.accent; ctx.lineWidth = 4; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(rig.hand.x - 10, rig.hand.y); ctx.lineTo(rig.hand.x + 12, rig.hand.y); ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function renderBlueprintFrame(ctx, size, rig, exMeta, trailHistory, opts = {}) {
+    const light = isLightTheme();
+    const theme = getPalette(light);
+    const s = size / 280;
+    ctx.save();
+    ctx.scale(s, s);
+    ctx.fillStyle = theme.bg;
+    ctx.fillRect(0, 0, 280, 280);
+
+    // 1. Micro-dot telemetry grid
+    ctx.fillStyle = theme.grid;
+    for (let x = 20; x <= 260; x += 20) {
+      for (let y = 20; y <= 240; y += 20) {
+        ctx.fillRect(x - 0.8, y - 0.8, 1.6, 1.6);
+      }
+    }
+
+    // 2. Background Equipment
+    drawBlueprintEquipmentBack(ctx, rig, theme);
+
+    // 3. Translucent Anatomical Silhouette Shell
+    const drawShell = (fn) => {
+      fn();
+      ctx.fillStyle = theme.shellFill;
+      ctx.fill();
+      ctx.strokeStyle = theme.shellStroke;
+      ctx.lineWidth = 1.3;
+      ctx.stroke();
+    };
+
+    if (rig.view === 'front') {
+      const shC = { x: (rig.shL.x + rig.shR.x) * 0.5, y: (rig.shL.y + rig.shR.y) * 0.5 };
+      const hipC = { x: (rig.hipL.x + rig.hipR.x) * 0.5, y: (rig.hipL.y + rig.hipR.y) * 0.5 };
+      drawShell(() => drawTorsoShape(ctx, shC, hipC, 22, 16));
+      drawShell(() => { ctx.beginPath(); ctx.arc(rig.head.x, rig.head.y, 12, 0, Math.PI * 2); });
+      drawShell(() => drawTaperedLimb(ctx, rig.hipL.x, rig.hipL.y, rig.kneeL.x, rig.kneeL.y, 10, 7.5));
+      drawShell(() => drawTaperedLimb(ctx, rig.hipR.x, rig.hipR.y, rig.kneeR.x, rig.kneeR.y, 10, 7.5));
+      drawShell(() => drawTaperedLimb(ctx, rig.kneeL.x, rig.kneeL.y, rig.ankL.x, rig.ankL.y, 7.2, 5));
+      drawShell(() => drawTaperedLimb(ctx, rig.kneeR.x, rig.kneeR.y, rig.ankR.x, rig.ankR.y, 7.2, 5));
+      drawShell(() => drawTaperedLimb(ctx, rig.shL.x, rig.shL.y, rig.elbL.x, rig.elbL.y, 7.5, 5.8));
+      drawShell(() => drawTaperedLimb(ctx, rig.shR.x, rig.shR.y, rig.elbR.x, rig.elbR.y, 7.5, 5.8));
+      drawShell(() => drawTaperedLimb(ctx, rig.elbL.x, rig.elbL.y, rig.handL.x, rig.handL.y, 5.5, 4.2));
+      drawShell(() => drawTaperedLimb(ctx, rig.elbR.x, rig.elbR.y, rig.handR.x, rig.handR.y, 5.5, 4.2));
+    } else {
+      // Far leg depth shell if present
+      if (rig.farKnee && rig.farAnkle) {
+        ctx.strokeStyle = theme.boneFar; ctx.lineWidth = 2; ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(rig.hip.x, rig.hip.y); ctx.lineTo(rig.farKnee.x, rig.farKnee.y); ctx.lineTo(rig.farAnkle.x, rig.farAnkle.y);
+        ctx.stroke();
+      }
+      drawShell(() => drawTorsoShape(ctx, rig.shoulder, rig.hip, 13.5, 10.5));
+      drawShell(() => { ctx.beginPath(); ctx.arc(rig.head.x, rig.head.y, 12, 0, Math.PI * 2); });
+      drawShell(() => drawTaperedLimb(ctx, rig.hip.x, rig.hip.y, rig.knee.x, rig.knee.y, 12, 8.6));
+      drawShell(() => drawTaperedLimb(ctx, rig.knee.x, rig.knee.y, rig.ankle.x, rig.ankle.y, 8.4, 5.5));
+      drawShell(() => drawTaperedLimb(ctx, rig.shoulder.x, rig.shoulder.y, rig.elbow.x, rig.elbow.y, 8, 6.2));
+      drawShell(() => drawTaperedLimb(ctx, rig.elbow.x, rig.elbow.y, rig.hand.x, rig.hand.y, 6, 4.5));
+    }
+
+    // 4. Anatomical Target Muscle Highlight (Cobalt Telemetry Pulse)
+    const tension = clamp(rig.tension || 0.5, 0.15, 1);
+    ctx.save();
+    for (const m of (rig.muscles || [])) {
+      if (m.type === 'chest') {
+        ctx.beginPath();
+        ctx.ellipse((m.a.x + m.b.x) * 0.5, (m.a.y + m.b.y) * 0.5 - 2, 15, 7, 0.08, 0, Math.PI * 2);
+      } else if (m.type === 'chest_front') {
+        ctx.beginPath();
+        ctx.ellipse(m.x, m.y, m.rx, m.ry, 0, 0, Math.PI * 2);
+      } else if (m.type === 'quad') {
+        const dx = m.b.x - m.a.x, dy = m.b.y - m.a.y;
+        const len = Math.hypot(dx, dy) || 1;
+        const nx = -dy / len, ny = dx / len;
+        const off = rig.eqType === 'leg_ext' ? -4 : 4;
+        drawTaperedLimb(ctx, lerp(m.a.x, m.b.x, 0.14) + nx * off, lerp(m.a.y, m.b.y, 0.14) + ny * off,
+          lerp(m.a.x, m.b.x, 0.84) + nx * off, lerp(m.a.y, m.b.y, 0.84) + ny * off, 7.5, 5.2);
+      } else if (m.type === 'lat') {
+        drawTaperedLimb(ctx, m.a.x, m.a.y, m.b.x, m.b.y, 9, 5);
+      } else if (m.type === 'circle') {
+        ctx.beginPath(); ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
+      } else if (m.type === 'seg') {
+        drawTaperedLimb(ctx, lerp(m.a.x, m.b.x, 0.15), lerp(m.a.y, m.b.y, 0.15), lerp(m.a.x, m.b.x, 0.85), lerp(m.a.y, m.b.y, 0.85), m.w * 0.8, m.w * 0.55);
+      }
+      ctx.fillStyle = `rgba(59, 130, 246, ${(0.22 + 0.45 * tension).toFixed(2)})`;
+      ctx.fill();
+      ctx.strokeStyle = theme.accent;
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // 5. Internal Precision Kinematic Skeleton + Joint Nodes
+    ctx.strokeStyle = theme.bone;
+    ctx.lineWidth = 2.2;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    const joints = [];
+    ctx.beginPath();
+    if (rig.view === 'front') {
+      const shC = { x: (rig.shL.x + rig.shR.x) * 0.5, y: (rig.shL.y + rig.shR.y) * 0.5 };
+      const hipC = { x: (rig.hipL.x + rig.hipR.x) * 0.5, y: (rig.hipL.y + rig.hipR.y) * 0.5 };
+      ctx.moveTo(rig.head.x, rig.head.y + 8); ctx.lineTo(shC.x, shC.y); ctx.lineTo(hipC.x, hipC.y);
+      ctx.moveTo(rig.shL.x, rig.shL.y); ctx.lineTo(rig.shR.x, rig.shR.y);
+      ctx.moveTo(rig.hipL.x, rig.hipL.y); ctx.lineTo(rig.hipR.x, rig.hipR.y);
+      ctx.moveTo(rig.shL.x, rig.shL.y); ctx.lineTo(rig.elbL.x, rig.elbL.y); ctx.lineTo(rig.handL.x, rig.handL.y);
+      ctx.moveTo(rig.shR.x, rig.shR.y); ctx.lineTo(rig.elbR.x, rig.elbR.y); ctx.lineTo(rig.handR.x, rig.handR.y);
+      ctx.moveTo(rig.hipL.x, rig.hipL.y); ctx.lineTo(rig.kneeL.x, rig.kneeL.y); ctx.lineTo(rig.ankL.x, rig.ankL.y);
+      ctx.moveTo(rig.hipR.x, rig.hipR.y); ctx.lineTo(rig.kneeR.x, rig.kneeR.y); ctx.lineTo(rig.ankR.x, rig.ankR.y);
+      joints.push(rig.shL, rig.shR, rig.elbL, rig.elbR, rig.handL, rig.handR, rig.hipL, rig.hipR, rig.kneeL, rig.kneeR);
+    } else {
+      ctx.moveTo(rig.head.x, rig.head.y + 8);
+      ctx.lineTo(rig.shoulder.x, rig.shoulder.y);
+      ctx.lineTo(rig.hip.x, rig.hip.y);
+      ctx.lineTo(rig.knee.x, rig.knee.y);
+      ctx.lineTo(rig.ankle.x, rig.ankle.y);
+      if (rig.foot) ctx.lineTo(rig.foot.x, rig.foot.y);
+      ctx.moveTo(rig.shoulder.x, rig.shoulder.y);
+      ctx.lineTo(rig.elbow.x, rig.elbow.y);
+      ctx.lineTo(rig.hand.x, rig.hand.y);
+      joints.push(rig.shoulder, rig.elbow, rig.hand, rig.hip, rig.knee, rig.ankle);
+    }
+    ctx.stroke();
+
+    for (const jt of joints) {
+      ctx.beginPath();
+      ctx.arc(jt.x, jt.y, 3.4, 0, Math.PI * 2);
+      ctx.fillStyle = theme.bg;
+      ctx.fill();
+      ctx.strokeStyle = theme.accent;
+      ctx.lineWidth = 1.9;
+      ctx.stroke();
+    }
+
+    // 6. Live Motion Trajectory Ribbon
+    if (trailHistory && trailHistory.length > 2) {
+      for (let i = 1; i < trailHistory.length; i++) {
+        const tAlpha = (i / trailHistory.length) * 0.78;
+        ctx.strokeStyle = light ? `rgba(37, 99, 235, ${tAlpha.toFixed(2)})` : `rgba(96, 165, 250, ${tAlpha.toFixed(2)})`;
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(trailHistory[i - 1].x, trailHistory[i - 1].y);
+        ctx.lineTo(trailHistory[i].x, trailHistory[i].y);
+        ctx.stroke();
+      }
+    }
+
+    // 7. Foreground Equipment (barbell plates, extension lever arm, dumbbells)
+    drawBlueprintEquipmentFront(ctx, rig, theme);
+
+    // 8. Real-Time Joint Angle Readout (°)
+    if (rig.angleCheck) {
+      const { a, j, b } = rig.angleCheck;
+      const degVal = jointAngleDeg(a.x, a.y, j.x, j.y, b.x, b.y);
+      const a1 = Math.atan2(a.y - j.y, a.x - j.x);
+      const a2 = Math.atan2(b.y - j.y, b.x - j.x);
+      ctx.beginPath();
+      ctx.arc(j.x, j.y, 15, a1, a2, false);
+      ctx.strokeStyle = light ? 'rgba(37, 99, 235, 0.55)' : 'rgba(96, 165, 250, 0.65)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      ctx.font = '600 10.5px ui-monospace, SFMono-Regular, Menlo, monospace';
+      const lbl = `${degVal}°`;
+      const tx = clamp(j.x + 15, 16, 232);
+      const ty = clamp(j.y - 12, 34, 222);
+      drawRoundedRect(ctx, tx - 4, ty - 11, 31, 15, 4);
+      ctx.fillStyle = theme.hudBg;
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(59, 130, 246, 0.45)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.fillStyle = theme.accent;
+      ctx.fillText(lbl, tx, ty);
+    }
+
+    // 9. Bottom-Right Live Target Muscle Tension Bar (matching user's screenshot!)
+    const muscleTitle = String((exMeta && exMeta.muscle) || 'MUSCLE').toUpperCase();
+    const bw = 76, bh = 5.5, bx = 264 - bw, by = 259;
+    ctx.font = '700 9.5px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+    ctx.fillStyle = theme.muted;
+    ctx.textAlign = 'left';
+    ctx.fillText(muscleTitle, bx, by - 6);
+
+    drawRoundedRect(ctx, bx, by, bw, bh, 3);
+    ctx.fillStyle = theme.barBg;
+    ctx.fill();
+    drawRoundedRect(ctx, bx, by, Math.max(8, bw * tension), bh, 3);
+    ctx.fillStyle = theme.primary;
+    ctx.fill();
+
+    // 10. Bottom-Left Live Phase Indicator Pill
+    if (opts.phaseText) {
+      ctx.font = '600 9.5px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+      const tw = ctx.measureText(opts.phaseText).width;
+      const px = 16, py = 248, pw = tw + 22, ph = 18;
+      drawRoundedRect(ctx, px, py, pw, ph, 5);
+      ctx.fillStyle = theme.hudBg;
+      ctx.fill();
+      ctx.strokeStyle = theme.eqStroke;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(px + 9, py + ph / 2, 3, 0, Math.PI * 2);
+      ctx.fillStyle = theme.primary;
+      ctx.fill();
+      ctx.fillStyle = theme.text;
+      ctx.fillText(opts.phaseText, px + 16, py + 12.5);
+    }
+
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // INTERACTIVE 60FPS CANVAS CONTROLLER (mount / stop / controls)
+  // =========================================================================
+  let activeInstance = null;
+
+  function stop() {
+    if (activeInstance) {
+      activeInstance.stop();
+      activeInstance = null;
     }
   }
 
+  function mount(containerEl, exMeta, opts = {}) {
+    stop();
+    if (!containerEl) return null;
+    const pattern = getPattern(exMeta);
+
+    const canvas = document.createElement('canvas');
+    const logicalSize = 560;
+    canvas.width = logicalSize;
+    canvas.height = logicalSize;
+    canvas.style.width = '100%';
+    canvas.style.height = '100%';
+    canvas.style.display = 'block';
+    containerEl.innerHTML = '';
+    containerEl.appendChild(canvas);
+
+    const ctx = canvas.getContext('2d');
+    let rafId = null;
+    let playing = true;
+    let speed = opts.speed || 1;
+    let phaseRaw = 0;
+    let lastTs = performance.now();
+    const trail = [];
+
+    const tick = (now) => {
+      if (!canvas.isConnected) {
+        stop();
+        return;
+      }
+      const dt = Math.min((now - lastTs) / 1000, 0.05);
+      lastTs = now;
+      if (playing) {
+        phaseRaw = (phaseRaw + dt * 0.42 * speed) % 1;
+        if (typeof opts.onPhase === 'function') opts.onPhase(phaseRaw);
+      }
+      const { p, dir } = evalRepCycle(phaseRaw);
+      const rig = computeRig(pattern, p, exMeta);
+      if (playing && rig.trackPoint) {
+        trail.push({ x: rig.trackPoint.x, y: rig.trackPoint.y });
+        if (trail.length > 26) trail.shift();
+      }
+      const phases = rig.phases || ['Concentric', 'Eccentric'];
+      const phaseText = dir === 'peak' ? 'Peak Hold' : dir === 'stretch' ? 'Stretch' : dir === 'concentric' ? phases[0] : phases[1];
+      renderBlueprintFrame(ctx, logicalSize, rig, exMeta, trail, { phaseText });
+      rafId = requestAnimationFrame(tick);
+    };
+
+    rafId = requestAnimationFrame(tick);
+
+    const ctrl = {
+      pattern,
+      stop: () => {
+        if (rafId !== null) {
+          cancelAnimationFrame(rafId);
+          rafId = null;
+        }
+      },
+      togglePause: () => {
+        playing = !playing;
+        lastTs = performance.now();
+        return !playing;
+      },
+      setSpeed: (sp) => {
+        speed = Number(sp) || 1;
+      },
+      setPhase: (u) => {
+        playing = false;
+        phaseRaw = clamp(Number(u) || 0, 0, 1);
+        trail.length = 0;
+      },
+      isPaused: () => !playing
+    };
+    activeInstance = ctrl;
+    return ctrl;
+  }
+
+  // =========================================================================
+  // LIGHTWEIGHT KINESIOLOGY BLUEPRINT SVG THUMBNAIL (Directly from 2-Bone IK!)
+  // =========================================================================
+  function n1(v) { return Math.round(v * 10) / 10; }
+
   function renderThumbSvg(exMeta) {
-    const pattern = getPattern(exMeta || {});
-    return `<svg viewBox="0 0 240 240" width="100%" height="100%" style="display:block;background:#070d1a">${STATIC_CSS}${buildScene(pattern)}</svg>`;
+    const pattern = getPattern(exMeta);
+    const rig = computeRig(pattern, 0.62, exMeta);
+    const parts = [];
+
+    // Subtle floor line
+    parts.push(`<line x1="24" y1="236" x2="256" y2="236" class="bp-floor"/>`);
+
+    // Minimal crisp equipment hints in thumbnail
+    const t = rig.eqType;
+    if (t === 'flat_bench' || t === 'incline_bench' || t === 'decline_bench') {
+      parts.push(`<rect x="58" y="166" width="134" height="12" rx="4" class="bp-eq"/>`);
+    } else if (t === 'pulldown' && rig.pulley) {
+      parts.push(`<line x1="${n1(rig.hand.x)}" y1="${n1(rig.hand.y)}" x2="${n1(rig.pulley.x)}" y2="${n1(rig.pulley.y)}" class="bp-cable"/>`);
+      parts.push(`<rect x="92" y="169" width="64" height="10" rx="3" class="bp-eq"/>`);
+    } else if (t === 'leg_ext' || t === 'seated_curl') {
+      parts.push(`<rect x="84" y="166" width="78" height="11" rx="3" class="bp-eq"/>`);
+      const padX = rig.knee.x + Math.cos(rig.shinRad) * 44;
+      const padY = rig.knee.y + Math.sin(rig.shinRad) * 44;
+      parts.push(`<line x1="${n1(rig.pivot.x)}" y1="${n1(rig.pivot.y)}" x2="${n1(padX)}" y2="${n1(padY)}" class="bp-cable"/>`);
+    } else if (t === 'pullup_bar') {
+      parts.push(`<line x1="82" y1="32" x2="198" y2="32" class="bp-eq-line"/>`);
+    } else if (t === 'dip_bars') {
+      parts.push(`<line x1="104" y1="128" x2="176" y2="128" class="bp-eq-line"/>`);
+    } else if (t === 'treadmill' || t === 'rower') {
+      parts.push(`<rect x="64" y="218" width="152" height="10" rx="3" class="bp-eq"/>`);
+    } else if (t === 'bike' && rig.pedalC) {
+      parts.push(`<circle cx="${n1(rig.pedalC.x)}" cy="${n1(rig.pedalC.y)}" r="18" class="bp-eq"/>`);
+    } else if (rig.pulley && rig.hand) {
+      parts.push(`<line x1="${n1(rig.hand.x)}" y1="${n1(rig.hand.y)}" x2="${n1(rig.pulley.x)}" y2="${n1(rig.pulley.y)}" class="bp-cable"/>`);
+    }
+
+    // Target muscle highlight glow
+    for (const m of (rig.muscles || [])) {
+      if (m.type === 'chest') {
+        parts.push(`<ellipse cx="${n1((m.a.x + m.b.x) * 0.5)}" cy="${n1((m.a.y + m.b.y) * 0.5 - 2)}" rx="18" ry="9" class="bp-muscle"/>`);
+      } else if (m.type === 'chest_front') {
+        parts.push(`<ellipse cx="${n1(m.x)}" cy="${n1(m.y)}" rx="${n1(m.rx)}" ry="${n1(m.ry)}" class="bp-muscle"/>`);
+      } else if (m.type === 'circle') {
+        parts.push(`<circle cx="${n1(m.x)}" cy="${n1(m.y)}" r="${n1(m.r + 2)}" class="bp-muscle"/>`);
+      } else if (m.a && m.b) {
+        parts.push(`<line x1="${n1(m.a.x)}" y1="${n1(m.a.y)}" x2="${n1(m.b.x)}" y2="${n1(m.b.y)}" class="bp-muscle-line"/>`);
+      }
+    }
+
+    // Anatomical shell + kinematic skeleton
+    if (rig.view === 'front') {
+      const shC = { x: (rig.shL.x + rig.shR.x) * 0.5, y: (rig.shL.y + rig.shR.y) * 0.5 };
+      const hipC = { x: (rig.hipL.x + rig.hipR.x) * 0.5, y: (rig.hipL.y + rig.hipR.y) * 0.5 };
+      parts.push(`<circle cx="${n1(rig.head.x)}" cy="${n1(rig.head.y)}" r="13" class="bp-shell"/>`);
+      parts.push(`<path d="M${n1(shC.x)} ${n1(shC.y)} L${n1(hipC.x)} ${n1(hipC.y)} M${n1(rig.shL.x)} ${n1(rig.shL.y)} L${n1(rig.shR.x)} ${n1(rig.shR.y)} M${n1(rig.shL.x)} ${n1(rig.shL.y)} L${n1(rig.elbL.x)} ${n1(rig.elbL.y)} L${n1(rig.handL.x)} ${n1(rig.handL.y)} M${n1(rig.shR.x)} ${n1(rig.shR.y)} L${n1(rig.elbR.x)} ${n1(rig.elbR.y)} L${n1(rig.handR.x)} ${n1(rig.handR.y)} M${n1(rig.hipL.x)} ${n1(rig.hipL.y)} L${n1(rig.kneeL.x)} ${n1(rig.kneeL.y)} L${n1(rig.ankL.x)} ${n1(rig.ankL.y)} M${n1(rig.hipR.x)} ${n1(rig.hipR.y)} L${n1(rig.kneeR.x)} ${n1(rig.kneeR.y)} L${n1(rig.ankR.x)} ${n1(rig.ankR.y)}" class="bp-bone"/>`);
+      [rig.shL, rig.shR, rig.elbL, rig.elbR, rig.kneeL, rig.kneeR].forEach((jt) => {
+        parts.push(`<circle cx="${n1(jt.x)}" cy="${n1(jt.y)}" r="5" class="bp-joint"/>`);
+      });
+    } else {
+      parts.push(`<circle cx="${n1(rig.head.x)}" cy="${n1(rig.head.y)}" r="13" class="bp-shell"/>`);
+      parts.push(`<path d="M${n1(rig.shoulder.x)} ${n1(rig.shoulder.y)} L${n1(rig.hip.x)} ${n1(rig.hip.y)}" class="bp-torso-shell"/>`);
+      parts.push(`<path d="M${n1(rig.shoulder.x)} ${n1(rig.shoulder.y)} L${n1(rig.hip.x)} ${n1(rig.hip.y)} L${n1(rig.knee.x)} ${n1(rig.knee.y)} L${n1(rig.ankle.x)} ${n1(rig.ankle.y)} M${n1(rig.shoulder.x)} ${n1(rig.shoulder.y)} L${n1(rig.elbow.x)} ${n1(rig.elbow.y)} L${n1(rig.hand.x)} ${n1(rig.hand.y)}" class="bp-bone"/>`);
+      [rig.shoulder, rig.elbow, rig.hand, rig.hip, rig.knee, rig.ankle].forEach((jt) => {
+        parts.push(`<circle cx="${n1(jt.x)}" cy="${n1(jt.y)}" r="5" class="bp-joint"/>`);
+      });
+    }
+
+    // Weight plate / dumbbell ring accent
+    if (['flat_bench', 'incline_bench', 'decline_bench', 'floor_press', 'squat_rack', 'barbell_free', 'hip_thrust'].includes(t)) {
+      const pt = rig.bar || rig.hand;
+      if (pt) {
+        parts.push(rig.isDB
+          ? `<rect x="${n1(pt.x - 10)}" y="${n1(pt.y - 7)}" width="20" height="14" rx="3" class="bp-plate"/>`
+          : `<circle cx="${n1(pt.x)}" cy="${n1(pt.y)}" r="20" class="bp-plate"/>`);
+      }
+    }
+
+    return `<svg viewBox="0 0 280 280" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${(exMeta && exMeta.name) || ''}">${parts.join('')}</svg>`;
   }
 
-  function renderSvg(exMeta) {
-    const pattern = getPattern(exMeta || {});
-    return `<svg viewBox="0 0 240 240" width="100%" height="100%" style="display:block;background:#070d1a">${SHARED_CSS}${buildScene(pattern)}</svg>`;
-  }
-
-  return { getPattern, renderThumbSvg, renderSvg, EXERCISE_RIG_MAP };
+  return {
+    getPattern,
+    computeRig,
+    mount,
+    stop,
+    renderThumbSvg,
+    renderSvg: renderThumbSvg
+  };
 })();

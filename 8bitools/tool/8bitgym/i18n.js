@@ -60,6 +60,8 @@ window.IRONLOG_I18N = (() => {
       customExBtn: '+ Custom',
       searchExPlaceholder: 'Cari latihan (mis. Bench Press)...',
       allMusclesOpt: 'Semua Otot ({count})',
+      allGroupsOpt: 'Semua Grup ({count})',
+      allSubOpt: 'Semua {group}',
       allEquipOpt: 'Semua Alat ({count})',
       bodyHeading: 'Body Measurements',
       addMeasBtn: '+ Catat Ukuran',
@@ -194,7 +196,7 @@ window.IRONLOG_I18N = (() => {
       demo2DLabel: 'Animasi 2D 1:1 ({pattern})',
       demoPhotoLabel: 'Posisi {cur} / {total}',
       btnMode3D: '3D',
-      btnMode2D: '2D',
+      btnMode2D: '2.5D',
       btnModePhoto: 'Foto',
       guideTitle: 'Panduan Gerakan',
       guideCustom: 'Gerakan custom.',
@@ -216,6 +218,7 @@ window.IRONLOG_I18N = (() => {
       lblCustomExName: 'Nama Latihan',
       phCustomExName: 'Mis. Single-Leg Press',
       lblPrimaryMuscle: 'Otot Utama',
+      lblSubMuscle: 'Sub-Grup / Fokus Otot',
       lblEquipment: 'Alat (Equipment)',
       lblInputCategory: 'Kategori Input',
       lblSecondaryMuscles: 'Otot Sekunder (Opsional)',
@@ -320,6 +323,8 @@ window.IRONLOG_I18N = (() => {
       customExBtn: '+ Custom',
       searchExPlaceholder: 'Search exercise (e.g. Bench Press)...',
       allMusclesOpt: 'All Muscles ({count})',
+      allGroupsOpt: 'All Groups ({count})',
+      allSubOpt: 'All {group}',
       allEquipOpt: 'All Equipment ({count})',
       bodyHeading: 'Body Measurements',
       addMeasBtn: '+ Log Measurement',
@@ -454,7 +459,7 @@ window.IRONLOG_I18N = (() => {
       demo2DLabel: '2D Animation 1:1 ({pattern})',
       demoPhotoLabel: 'Position {cur} / {total}',
       btnMode3D: '3D',
-      btnMode2D: '2D',
+      btnMode2D: '2.5D',
       btnModePhoto: 'Photo',
       guideTitle: 'Exercise Instructions',
       guideCustom: 'Custom exercise.',
@@ -476,6 +481,7 @@ window.IRONLOG_I18N = (() => {
       lblCustomExName: 'Exercise Name',
       phCustomExName: 'e.g. Single-Leg Press',
       lblPrimaryMuscle: 'Primary Muscle',
+      lblSubMuscle: 'Sub-Group / Focus',
       lblEquipment: 'Equipment',
       lblInputCategory: 'Input Category',
       lblSecondaryMuscles: 'Secondary Muscles (Optional)',
@@ -524,6 +530,47 @@ window.IRONLOG_I18N = (() => {
     }
   };
 
+  const BODY_GROUP_MAP = {
+    Chest: { id: 'Dada (Chest)', en: 'Chest' },
+    Back: { id: 'Punggung (Back)', en: 'Back' },
+    Shoulders: { id: 'Bahu', en: 'Shoulders' },
+    Arms: { id: 'Lengan (Arms)', en: 'Arms' },
+    Legs: { id: 'Kaki (Legs)', en: 'Legs' },
+    Core: { id: 'Perut (Core)', en: 'Core' },
+    Cardio: { id: 'Kardio & Full Body', en: 'Cardio & Full Body' }
+  };
+
+  const SUB_MUSCLE_MAP = {
+    upper_chest: { id: 'Dada Atas', en: 'Upper Chest' },
+    mid_chest: { id: 'Dada Tengah', en: 'Mid Chest' },
+    lower_chest: { id: 'Dada Bawah', en: 'Lower Chest' },
+    chest_isolation: { id: 'Isolasi / Fly', en: 'Fly & Inner Chest' },
+    lats: { id: 'Sayap (Lats)', en: 'Lats' },
+    upper_back: { id: 'Punggung Atas', en: 'Upper Back' },
+    lower_back: { id: 'Punggung Bawah', en: 'Lower Back' },
+    traps: { id: 'Trapezius', en: 'Traps' },
+    overhead_press: { id: 'Overhead / Press', en: 'Overhead Press' },
+    front_delt: { id: 'Bahu Depan', en: 'Front Delt' },
+    side_delt: { id: 'Bahu Samping', en: 'Side Delt' },
+    rear_delt: { id: 'Bahu Belakang', en: 'Rear Delt' },
+    biceps: { id: 'Bisep (Biceps)', en: 'Biceps' },
+    triceps: { id: 'Trisep (Triceps)', en: 'Triceps' },
+    forearms: { id: 'Lengan Bawah', en: 'Forearms' },
+    quads: { id: 'Paha Depan (Quads)', en: 'Quadriceps' },
+    hamstrings: { id: 'Paha Belakang', en: 'Hamstrings' },
+    glutes: { id: 'Bokong (Glutes)', en: 'Glutes' },
+    calves: { id: 'Betis (Calves)', en: 'Calves' },
+    adductors_abductors: { id: 'Paha Dalam & Luar', en: 'Inner & Outer Thigh' },
+    upper_abs: { id: 'Perut Atas', en: 'Upper Abs' },
+    lower_abs: { id: 'Perut Bawah', en: 'Lower Abs' },
+    obliques: { id: 'Perut Samping (Obliques)', en: 'Obliques' },
+    core_stability: { id: 'Stabilitas Core', en: 'Core Stability' },
+    cardio_machine: { id: 'Mesin Kardio', en: 'Cardio Machines' },
+    cardio_hiit: { id: 'HIIT & Outdoor', en: 'HIIT & Outdoor' },
+    cardio_endurance: { id: 'Kardio & Daya Tahan', en: 'Cardio & Endurance' },
+    full_body: { id: 'Full Body / Conditioning', en: 'Full Body & Conditioning' }
+  };
+
   const MUSCLE_MAP = {
     Chest: { id: 'Dada (Chest)', en: 'Chest' },
     Lats: { id: 'Sayap (Lats)', en: 'Lats' },
@@ -551,13 +598,22 @@ window.IRONLOG_I18N = (() => {
     Dumbbell: { id: 'Dumbbell', en: 'Dumbbell' },
     Cable: { id: 'Kabel', en: 'Cable' },
     Machine: { id: 'Mesin', en: 'Machine' },
+    'Extension Machine': { id: 'Mesin Extension', en: 'Extension Machine' },
     'Smith Machine': { id: 'Mesin Smith', en: 'Smith Machine' },
     'EZ Bar': { id: 'EZ Bar', en: 'EZ Bar' },
     Kettlebell: { id: 'Kettlebell', en: 'Kettlebell' },
     'Trap Bar': { id: 'Trap Bar', en: 'Trap Bar' },
+    Landmine: { id: 'Landmine', en: 'Landmine' },
+    'Roman Chair / GHD': { id: 'Roman Chair / Hyperextension', en: 'Roman Chair / GHD' },
+    'Pull-Up / Dip Station': { id: 'Bar Pull-Up / Dip', en: 'Pull-Up / Dip Station' },
+    'Weight Plate': { id: 'Plate Beban', en: 'Weight Plate' },
     Bodyweight: { id: 'Berat Badan', en: 'Bodyweight' },
     'Resistance Band': { id: 'Resistance Band', en: 'Resistance Band' },
+    'TRX / Suspension': { id: 'TRX / Suspension', en: 'TRX / Suspension' },
+    'Medicine Ball': { id: 'Medicine Ball', en: 'Medicine Ball' },
+    'Swiss Ball / Ab Wheel': { id: 'Swiss Ball / Ab Wheel', en: 'Swiss Ball / Ab Wheel' },
     'Cardio Machine': { id: 'Mesin Kardio', en: 'Cardio Machine' },
+    'Plyo / Conditioning': { id: 'Plyo / Conditioning', en: 'Plyo / Conditioning' },
     Other: { id: 'Lainnya', en: 'Other' }
   };
 
@@ -921,6 +977,16 @@ window.IRONLOG_I18N = (() => {
     return (MUSCLE_MAP[muscle] && MUSCLE_MAP[muscle][l]) || muscle;
   }
 
+  function tBodyGroup(group, lang) {
+    const l = lang === 'en' ? 'en' : 'id';
+    return (BODY_GROUP_MAP[group] && BODY_GROUP_MAP[group][l]) || group;
+  }
+
+  function tSubMuscle(sub, lang) {
+    const l = lang === 'en' ? 'en' : 'id';
+    return (SUB_MUSCLE_MAP[sub] && SUB_MUSCLE_MAP[sub][l]) || sub;
+  }
+
   function tEquip(equip, lang) {
     const l = lang === 'en' ? 'en' : 'id';
     return (EQUIP_MAP[equip] && EQUIP_MAP[equip][l]) || equip;
@@ -954,10 +1020,14 @@ window.IRONLOG_I18N = (() => {
 
   return {
     DICT,
+    BODY_GROUP_MAP,
+    SUB_MUSCLE_MAP,
     MUSCLE_MAP,
     EQUIP_MAP,
     TYPE_MAP,
     t,
+    tBodyGroup,
+    tSubMuscle,
     tMuscle,
     tEquip,
     tExType,

@@ -4,8 +4,8 @@
   "description": "Web app native untuk mencatat workout, routine, set, beban, reps, RPE, dan progress gym.",
   "start_url": "./index.html",
   "display": "standalone",
-  "background_color": "#0b1016",
-  "theme_color": "#0b1016",
+  "background_color": "#09090b",
+  "theme_color": "#09090b",
   "orientation": "portrait-primary",
   "icons": [
     {

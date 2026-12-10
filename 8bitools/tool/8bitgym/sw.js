@@ -1,4 +1,4 @@
-const CACHE_NAME = '8bitgym-v30';
+const CACHE_NAME = '8bitgym-v40';
 const ASSETS = [
   './',
   './index.html',
@@ -8,6 +8,8 @@ const ASSETS = [
   './i18n.js',
   './exercises-data.js',
   './exercise-animator.js',
+  './three.min.js',
+  './exercise-3d.js',
   './app.js',
   './manifest.webmanifest',
   './icon.svg'
@@ -44,5 +46,67 @@ self.addEventListener('fetch', (event) => {
         return response;
       })
       .catch(() => caches.match(event.request).then((cached) => cached || caches.match('./index.html')))
+  );
+});
+
+// --- Background Rest Timer Notification Support ---
+let swRestTimeout = null;
+
+function clearSwRestTimeout() {
+  if (swRestTimeout) {
+    clearTimeout(swRestTimeout);
+    swRestTimeout = null;
+  }
+}
+
+async function closeRestNotifications() {
+  try {
+    const list = await self.registration.getNotifications({ tag: '8bitgym-rest-timer' });
+    list.forEach((n) => n.close());
+  } catch (_) {}
+}
+
+self.addEventListener('message', (event) => {
+  const data = event.data || {};
+  if (data.type === 'REST_TIMER_SCHEDULE') {
+    clearSwRestTimeout();
+    const delayMs = Math.max(0, (data.endTime || 0) - Date.now());
+    const isEn = data.lang === 'en';
+    const doneTitle = isEn ? 'Rest Complete! — 8BitGym' : 'Istirahat Selesai! — 8BitGym';
+    const doneBody = isEn ? 'Time for your next set!' : 'Waktunya lanjut set berikutnya!';
+    if (delayMs > 0) {
+      swRestTimeout = setTimeout(() => {
+        swRestTimeout = null;
+        self.registration.showNotification(doneTitle, {
+          body: doneBody,
+          icon: './icon.svg',
+          badge: './icon.svg',
+          tag: '8bitgym-rest-timer',
+          renotify: true,
+          silent: false,
+          vibrate: [200, 100, 200]
+        }).catch(() => {});
+      }, delayMs);
+    }
+  } else if (data.type === 'REST_TIMER_CANCEL') {
+    clearSwRestTimeout();
+    event.waitUntil(closeRestNotifications());
+  }
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const action = event.action;
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
+      if (action === 'skip') {
+        clearSwRestTimeout();
+        clients.forEach((c) => c.postMessage({ type: 'SKIP_REST_TIMER' }));
+      }
+      for (const client of clients) {
+        if ('focus' in client) return client.focus();
+      }
+      if (self.clients.openWindow) return self.clients.openWindow('./index.html');
+    })
   );
 });
