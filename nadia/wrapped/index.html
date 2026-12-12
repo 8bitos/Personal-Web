@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Birthday Wrapped 🎉</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=DM+Sans:ital,opsz,wght@0,9..40,400..900;1,9..40,700&family=JetBrains+Mono:wght@600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- Ambient blurred background on desktop -->
+  <div class="ambient-bg" id="ambientBg" aria-hidden="true">
+    <div class="ambient-orb orb-a"></div>
+    <div class="ambient-orb orb-b"></div>
+  </div>
+
+  <!-- Confetti Canvas -->
+  <canvas id="confettiCanvas" aria-hidden="true"></canvas>
+
+  <!-- Main Story Viewport -->
+  <main class="story-shell">
+    <!-- Desktop Side Nav Buttons -->
+    <button class="desktop-nav prev" id="desktopPrev" aria-label="Slide sebelumnya">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>
+    </button>
+
+    <div class="story-frame" id="storyFrame">
+      <!-- Top Progress Bars & Controls -->
+      <header class="story-header">
+        <div class="progress-bars" id="progressBars"></div>
+        <div class="header-controls">
+          <div class="brand-mark">
+            <svg class="brand-waves" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <circle cx="12" cy="12" r="11" fill="#1ED760"/>
+              <path d="M6.8 9.6c3.2-1 7.2-.8 10.2.8" stroke="#0d0d0f" stroke-width="2" stroke-linecap="round"/>
+              <path d="M7.6 13c2.6-.7 5.8-.5 8.2.7" stroke="#0d0d0f" stroke-width="1.8" stroke-linecap="round"/>
+              <path d="M8.5 16.2c2-.5 4.4-.3 6.2.6" stroke="#0d0d0f" stroke-width="1.6" stroke-linecap="round"/>
+            </svg>
+            <div class="brand-text-stack">
+              <span id="headerBrandText">BIRTHDAY</span>
+              <span class="now-playing-text" id="nowPlayingText">♪ 365 — Charli xcx</span>
+            </div>
+          </div>
+          <div class="control-buttons">
+            <button class="icon-btn" id="pauseBtn" aria-label="Jeda atau lanjutkan" title="Jeda / Lanjut (Spasi)">
+              <svg class="icon-pause" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1"></rect><rect x="14" y="4" width="4" height="16" rx="1"></rect></svg>
+              <svg class="icon-play hidden" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"></polygon></svg>
+            </button>
+            <button class="icon-btn" id="muteBtn" aria-label="Suara on atau off" title="Musik On / Off">
+              <svg class="icon-sound-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path><path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path></svg>
+              <svg class="icon-sound-off hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><line x1="23" y1="9" x2="17" y2="15"></line><line x1="17" y1="9" x2="23" y2="15"></line></svg>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <!-- Tap Zones for Mobile / Click Navigation -->
+      <div class="tap-zone tap-prev" id="tapPrev" aria-hidden="true"></div>
+      <div class="tap-zone tap-next" id="tapNext" aria-hidden="true"></div>
+
+      <!-- SLIDES CONTAINER -->
+      <div class="slides-container" id="slidesContainer">
+
+        <!-- SLIDE 1: COVER — KINETIC SPOTIFY WRAPPED MOTION POSTER -->
+        <section class="slide slide-cover active" data-theme="cover" data-ambient="#1ED760,#FF2D85">
+          <div class="bg-art cover-art" aria-hidden="true">
+            <!-- Flowing Spotify Wrapped SVG Ribbon Waves -->
+            <svg class="wrapped-wave wave-top" viewBox="0 0 500 220" preserveAspectRatio="none">
+              <path class="wave-path wp-1" d="M-20,60 C90,150 210,-20 330,80 C420,155 480,40 540,90 L540,-20 L-20,-20 Z" />
+              <path class="wave-path wp-2" d="M-20,90 C110,10 220,170 350,70 C440,5 490,120 540,65 L540,-20 L-20,-20 Z" />
+              <path class="wave-path wp-3" d="M-20,40 C120,125 240,10 380,100 C450,145 500,60 540,80 L540,-20 L-20,-20 Z" />
+            </svg>
+
+            <!-- Kinetic Cascading Echo Type Background -->
+            <div class="cover-echo-stack">
+              <span class="echo-line e1">WRAPPED</span>
+              <span class="echo-line e2">WRAPPED</span>
+              <span class="echo-line e3">WRAPPED</span>
+              <span class="echo-line e4">WRAPPED</span>
+            </div>
+
+            <!-- Flowing Bottom Multi-Color Ribbons -->
+            <svg class="wrapped-wave wave-bottom" viewBox="0 0 500 220" preserveAspectRatio="none">
+              <path class="wave-path wb-1" d="M-20,120 C110,30 220,190 360,95 C440,40 490,130 540,95 L540,240 L-20,240 Z" />
+              <path class="wave-path wb-2" d="M-20,155 C120,80 240,205 370,130 C450,85 500,165 540,135 L540,240 L-20,240 Z" />
+              <path class="wave-path wb-3" d="M-20,180 C130,130 260,215 390,160 C460,130 510,185 540,168 L540,240 L-20,240 Z" />
+            </svg>
+
+            <!-- Kinetic Scrolling Tape -->
+            <div class="cover-tape">
+              <div class="cover-tape-track">
+                <span>NADIA 23 • BIRTHDAY WRAPPED • 12.12.2026 •</span>
+                <span>NADIA 23 • BIRTHDAY WRAPPED • 12.12.2026 •</span>
+                <span>NADIA 23 • BIRTHDAY WRAPPED • 12.12.2026 •</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="slide-content cover-content">
+            <!-- Bouncing Mini Photo Sticker -->
+            <div class="cover-photo-sticker anim-pop">
+              <img src="assets/photos/1.jpg" alt="Nadia" />
+              <span class="sticker-tag">23th</span>
+            </div>
+
+            <div class="cover-title-wrap">
+              <h1 class="display-title anim-slam-1" id="coverTitleTop">BIRTHDAY</h1>
+              <div class="wrapped-kinetic-word anim-slam-2">
+                <span class="wk-shadow s2" aria-hidden="true">WRAPPED</span>
+                <span class="wk-shadow s1" aria-hidden="true">WRAPPED</span>
+                <h1 class="display-title accent-green" id="coverTitleBottom">WRAPPED</h1>
+              </div>
+            </div>
+
+            <div class="friend-banner anim-rise-1">
+              <span class="for-label">UNTUK</span>
+              <span class="friend-name-chip" id="coverFriendName">Nadia</span>
+              <span class="age-chip" id="coverAge">23 th</span>
+            </div>
+
+            <p class="subtitle anim-rise-2" id="coverSubtitle">udah tua ya, tua dikit gapapa lah</p>
+
+            <button class="cta-btn anim-rise-3" id="startBtn">
+              <span id="coverCtaText">Mulai Wrapped</span>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline></svg>
+            </button>
+          </div>
+        </section>
+
+        <!-- SLIDE 2: TEASER KINETIC TYPOGRAPHY -->
+        <section class="slide slide-teaser" data-theme="teaser" data-ambient="#C8FF00,#111111">
+          <div class="bg-art teaser-art" aria-hidden="true">
+            <div class="halftone-grid"></div>
+            <div class="big-marquee"><span>WRAPPED • BIRTHDAY • 2026 • WRAPPED • BIRTHDAY • 2026 •</span></div>
+            <div class="geo-circle"></div>
+            <div class="geo-pill"></div>
+          </div>
+          <div class="slide-content teaser-content">
+            <span class="eyebrow dark anim-pop" id="teaserEyebrow">SEBENTAR...</span>
+            <div class="kinetic-stack" id="teaserLines"></div>
+            <p class="teaser-footer anim-rise-3" id="teaserFooter">Siap lihat highlight tahunmu?</p>
+          </div>
+        </section>
+
+        <!-- SLIDE 3: LIVE AGE COUNTER -->
+        <section class="slide slide-stats" data-theme="stats" data-ambient="#1B2CC1,#F4F054">
+          <div class="bg-art stats-art" aria-hidden="true">
+            <div class="stats-watermark">2003</div>
+            <div class="stats-stripe-bottom"></div>
+          </div>
+          <div class="slide-content stats-content">
+            <span class="eyebrow stats-eyebrow anim-pop" id="statsEyebrow">SEJAK 12 DESEMBER 2003</span>
+            <p class="stats-headline anim-rise-1" id="statsHeadline">Sampai detik ini, udah kamu lewatin...</p>
+
+            <div class="hero-days-block anim-slam-1">
+              <span class="hero-days-num" id="bigStatNumber">8.401</span>
+              <span class="hero-days-unit" id="statsDaysUnit">hari</span>
+            </div>
+
+            <div class="live-seconds-block anim-rise-2">
+              <div class="live-seconds-row">
+                <span class="live-seconds-num" id="liveSecondsNum">0</span>
+              </div>
+              <span class="live-seconds-label" id="statsLiveLabel">detik hidup — dan terus jalan</span>
+            </div>
+
+            <div class="live-sub-row anim-rise-2">
+              <div class="live-sub-item">
+                <strong id="liveHoursNum">0</strong>
+                <span>jam</span>
+              </div>
+              <span class="live-sub-sep">·</span>
+              <div class="live-sub-item">
+                <strong id="liveMinutesNum">0</strong>
+                <span>menit</span>
+              </div>
+            </div>
+
+            <p class="stats-footer anim-rise-3" id="statsFooter">Semoga ribuan hari ke depan makin seru buat dijalanin.</p>
+          </div>
+        </section>
+
+        <!-- SLIDE 4: TOP 5 -->
+        <section class="slide slide-toplist" data-theme="toplist" data-ambient="#E91463,#FF7A00">
+          <div class="bg-art toplist-art" aria-hidden="true">
+            <div class="diagonal-stripe stripe-1"></div>
+            <div class="diagonal-stripe stripe-2"></div>
+          </div>
+          <div class="slide-content toplist-content">
+            <span class="eyebrow light anim-pop" id="topListEyebrow">TOP 5 HAL TENTANG KAMU</span>
+            <h2 class="section-heading anim-rise-1" id="topListHeadline">Yang paling bikin kamu beda dari yang lain</h2>
+            <ol class="wrapped-list" id="topListItems"></ol>
+          </div>
+        </section>
+
+        <!-- SLIDE 5: PHOTO MONTAGE STACK -->
+        <section class="slide slide-photos" data-theme="photos" data-ambient="#FF6B00,#FFE600">
+          <div class="bg-art photos-art" aria-hidden="true">
+            <div class="photo-bg-stripe"></div>
+            <div class="photo-bg-circle"></div>
+          </div>
+          <div class="slide-content photos-content">
+            <div class="photos-header">
+              <div>
+                <span class="eyebrow photos-eyebrow anim-pop" id="photosEyebrow">KILAS BALIK FOTO</span>
+                <h2 class="section-heading photos-heading anim-rise-1" id="photosHeadline">Dari dulu sampai sekarang, tetap ikonik.</h2>
+              </div>
+              <span class="photo-counter anim-pop" id="photoCounter">01 / 09</span>
+            </div>
+
+            <div class="photo-deck-stage anim-pop-delay" id="photoDeck" role="button" tabindex="0" aria-label="Foto berikutnya">
+              <div class="photo-card back-2" id="photoCardBack2">
+                <img alt="" />
+              </div>
+              <div class="photo-card back-1" id="photoCardBack1">
+                <img alt="" />
+              </div>
+              <div class="photo-card front" id="photoCardFront">
+                <img id="photoMainImg" alt="Foto kenangan Nadia" />
+                <div class="photo-caption-bar">
+                  <span id="photoCaptionText"></span>
+                </div>
+              </div>
+            </div>
+
+            <div class="photo-controls anim-rise-3">
+              <button class="photo-nav-btn" id="photoPrevBtn" aria-label="Foto sebelumnya">←</button>
+              <span class="photo-hint" id="photosHint">Tap foto untuk geser manual</span>
+              <button class="photo-nav-btn" id="photoNextBtn" aria-label="Foto berikutnya">→</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- SLIDE 7: INTERACTIVE TIUP LILIN 23 -->
+        <section class="slide slide-wish" data-theme="wish" data-ambient="#FF5A36,#F4F054" data-auto-advance="false">
+          <div class="bg-art wish-art" aria-hidden="true">
+            <div class="wish-glow"></div>
+            <div class="wish-stripe"></div>
+          </div>
+          <div class="slide-content wish-content">
+            <span class="eyebrow wish-eyebrow anim-pop" id="wishEyebrow">MAKE A WISH</span>
+            <h2 class="section-heading wish-heading anim-rise-1" id="wishHeadline">Bikin satu harapan, lalu tap lilinnya.</h2>
+
+            <!-- Interactive Cake & 23 Candles -->
+            <div class="cake-stage anim-pop-delay" id="cakeStage" role="button" tabindex="0" aria-label="Tiup lilin 23">
+              <div class="candles-row">
+                <div class="num-candle" data-digit="2">
+                  <div class="flame-wrap">
+                    <span class="flame"></span>
+                    <span class="smoke s1"></span>
+                    <span class="smoke s2"></span>
+                  </div>
+                  <span class="candle-wick"></span>
+                  <span class="candle-digit">2</span>
+                </div>
+                <div class="num-candle" data-digit="3">
+                  <div class="flame-wrap">
+                    <span class="flame"></span>
+                    <span class="smoke s1"></span>
+                    <span class="smoke s2"></span>
+                  </div>
+                  <span class="candle-wick"></span>
+                  <span class="candle-digit">3</span>
+                </div>
+              </div>
+
+              <div class="cake-body">
+                <div class="cake-icing"></div>
+                <div class="cake-layer top-layer"></div>
+                <div class="cake-layer mid-layer"></div>
+                <div class="cake-plate"></div>
+              </div>
+            </div>
+
+            <p class="wish-hint anim-rise-2" id="wishHint">Tap lilin 23 untuk meniup</p>
+
+            <button class="wish-next-btn hidden" id="wishNextBtn">
+              Lanjut ke Pesan Spesial →
+            </button>
+          </div>
+        </section>
+
+        <!-- SLIDE 7: SPECIAL MESSAGE -->
+        <section class="slide slide-message" data-theme="message" data-ambient="#FF4D4D,#FFB800">
+          <div class="bg-art message-art" aria-hidden="true">
+            <div class="confetti-dots"></div>
+            <div class="sunburst"></div>
+          </div>
+          <div class="slide-content message-content">
+            <span class="eyebrow light anim-pop" id="msgEyebrow">PESAN SPESIAL</span>
+            <h2 class="msg-headline anim-slam-1" id="msgHeadline">Happy Birthday!</h2>
+            <div class="letter-card anim-rise-1">
+              <div id="msgParagraphs" class="msg-paragraphs"></div>
+              <div class="letter-sign">
+                <span id="msgSignPrefix">Dengan penuh doa baik,</span>
+                <strong id="msgSenderName">Sahabatmu</strong>
+              </div>
+            </div>
+            <button class="celebrate-btn anim-rise-3" id="celebrateBtn">
+              <span id="msgConfettiBtn">Tiup Lilin & Rayakan 🎉</span>
+            </button>
+          </div>
+        </section>
+
+        <!-- SLIDE 8: FAVORITE ARTIST VIDEO MESSAGE -->
+        <section class="slide slide-artist" data-theme="artist" data-ambient="#1ED760,#0F172A" data-auto-advance="false">
+          <div class="bg-art artist-art" aria-hidden="true">
+            <div class="spotlight spot-1"></div>
+            <div class="spotlight spot-2"></div>
+          </div>
+          <div class="slide-content artist-content">
+            <div class="artist-intro-top anim-pop">
+              <span class="artist-live-badge">
+                <span class="eq-mini"><i></i><i></i><i></i></span>
+                <span id="artistBadge">PESAN DARI ARTIS #1 KAMU</span>
+              </span>
+            </div>
+
+            <div class="video-stage anim-pop-delay" id="videoStage">
+              <!-- Artist Header Overlay -->
+              <div class="artist-overlay-header">
+                <div class="artist-avatar" id="artistAvatar">🎤</div>
+                <div class="artist-meta">
+                  <div class="artist-name-row">
+                    <span class="artist-name" id="artistName">Artis Favoritmu</span>
+                    <svg class="verified-icon" viewBox="0 0 24 24" fill="#3B82F6"><path d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" stroke="#fff" stroke-width="1.5"/></svg>
+                  </div>
+                  <span class="artist-tag" id="artistTag">Top Artist • Verified</span>
+                </div>
+              </div>
+
+              <!-- Real Video Element -->
+              <video
+                id="artistVideoEl"
+                class="artist-video"
+                playsinline
+                preload="metadata"
+              ></video>
+
+              <!-- Placeholder when video file is not yet added -->
+              <div class="video-placeholder hidden" id="videoPlaceholder">
+                <div class="placeholder-icon">🎬</div>
+                <h3>Slot Video Artis Favorit</h3>
+                <p>
+                  Taruh file videomu di<br />
+                  <code>assets/artist-video.mp4</code>
+                </p>
+                <label class="upload-preview-btn" for="localVideoInput">
+                  Atau Pilih Video untuk Preview
+                </label>
+                <input type="file" id="localVideoInput" accept="video/*" class="hidden" />
+              </div>
+
+              <!-- Center Play Overlay -->
+              <button class="video-center-play hidden" id="videoCenterPlay" aria-label="Putar video">
+                <svg viewBox="0 0 24 24" fill="currentColor"><polygon points="7 4 20 12 7 20 7 4"></polygon></svg>
+              </button>
+
+              <!-- Custom Bottom Video Controls -->
+              <div class="video-controls" id="videoControls">
+                <button class="vid-btn" id="vidPlayToggle" aria-label="Play atau Pause">
+                  <svg class="vid-icon-play" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"></polygon></svg>
+                  <svg class="vid-icon-pause hidden" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1"></rect><rect x="14" y="4" width="4" height="16" rx="1"></rect></svg>
+                </button>
+                <div class="vid-progress-wrap" id="vidProgressWrap">
+                  <div class="vid-progress-fill" id="vidProgressFill"></div>
+                </div>
+                <button class="vid-btn" id="vidMuteToggle" aria-label="Suara video">
+                  <svg class="vid-sound-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path></svg>
+                  <svg class="vid-sound-off hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><line x1="23" y1="9" x2="17" y2="15"></line><line x1="17" y1="9" x2="23" y2="15"></line></svg>
+                </button>
+              </div>
+            </div>
+
+            <div class="artist-bottom-bar anim-rise-2">
+              <p class="artist-caption" id="artistCaption">Ada ucapan ulang tahun spesial langsung buat kamu!</p>
+              <button class="next-after-video-btn" id="nextAfterVideoBtn">
+                Lihat Ringkasan Wrapped →
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- SLIDE 9: SUMMARY CARD — AUTHENTIC SPOTIFY WRAPPED SHARE POSTER -->
+        <section class="slide slide-summary" data-theme="summary" data-ambient="#1ED760,#121212" data-auto-advance="false">
+          <div class="slide-content summary-content">
+            <div class="summary-card theme-spotify" id="summaryCard">
+              <div class="summary-poster-accent" aria-hidden="true"></div>
+
+              <div class="summary-top">
+                <span class="summary-brand" id="summaryEyebrow">BIRTHDAY WRAPPED</span>
+                <span class="summary-year" id="summaryYear">2026</span>
+              </div>
+
+              <div class="summary-hero">
+                <div class="summary-photo-thumb">
+                  <img src="assets/photos/8.jpg" alt="Nadia" />
+                </div>
+                <div class="summary-identity">
+                  <span class="summary-age-tag" id="summaryAgePill">23 TAHUN</span>
+                  <h2 class="summary-name" id="summaryName">Nadia</h2>
+                </div>
+              </div>
+
+              <div class="summary-rule"></div>
+
+              <div class="summary-columns">
+                <div class="summary-col">
+                  <span class="summary-label">Top 5</span>
+                  <ol class="summary-mini-list" id="summaryTopList"></ol>
+                </div>
+                <div class="summary-col right-col">
+                  <div class="summary-stat-block">
+                    <span class="summary-label" id="summaryArchetypeLabel">Total Hari Hidup</span>
+                    <strong class="summary-big-val" id="summaryArchetypeVal">8.401</strong>
+                  </div>
+                  <div class="summary-stat-block">
+                    <span class="summary-label" id="summaryArtistLabel">Ucapan Spesial</span>
+                    <strong class="summary-val" id="summaryArtistVal">Artis Favoritmu</strong>
+                  </div>
+                </div>
+              </div>
+
+              <div class="summary-footer">
+                <svg class="summary-wave-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <circle cx="12" cy="12" r="11" fill="currentColor"/>
+                  <path d="M6.8 9.6c3.2-1 7.2-.8 10.2.8" stroke="var(--card-ink-inv, #121212)" stroke-width="2" stroke-linecap="round"/>
+                  <path d="M7.6 13c2.6-.7 5.8-.5 8.2.7" stroke="var(--card-ink-inv, #121212)" stroke-width="1.8" stroke-linecap="round"/>
+                  <path d="M8.5 16.2c2-.5 4.4-.3 6.2.6" stroke="var(--card-ink-inv, #121212)" stroke-width="1.6" stroke-linecap="round"/>
+                </svg>
+                <span id="summaryFooterTag">BIRTHDAY NAMES</span>
+              </div>
+            </div>
+
+            <!-- Flat Solid Poster Theme Switcher -->
+            <div class="theme-switcher anim-rise-2" aria-label="Pilih warna kartu">
+              <button class="swatch active" data-card-theme="theme-spotify" style="background: #1ED760;" title="Spotify Green"></button>
+              <button class="swatch" data-card-theme="theme-cream" style="background: #F4EFE6;" title="Editorial Cream"></button>
+              <button class="swatch" data-card-theme="theme-cobalt" style="background: #1B2CC1;" title="Cobalt Blue"></button>
+              <button class="swatch" data-card-theme="theme-noir" style="background: #141416;" title="Matte Noir"></button>
+            </div>
+
+            <div class="summary-actions anim-rise-3">
+              <button class="action-btn secondary" id="replayBtn">Ulangi</button>
+              <button class="action-btn primary" id="finalConfettiBtn">Rayakan</button>
+            </div>
+          </div>
+        </section>
+
+      </div>
+    </div>
+
+    <button class="desktop-nav next" id="desktopNext" aria-label="Slide berikutnya">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>
+    </button>
+  </main>
+
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
