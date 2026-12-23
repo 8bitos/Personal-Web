@@ -149,6 +149,7 @@
         let songs = [];
         let currentIndex = 0;
         let audio = new Audio();
+        audio.preload = 'none';
         sharedAudio = audio;
         let isPlaying = false;
         let progressRAF = null;

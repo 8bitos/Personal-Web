@@ -422,7 +422,9 @@ function switchTab(sectionId) {
 function initLiquidGL(scopeEl) {
     if (typeof window.liquidGL !== 'function') return;
     const isMobile = window.innerWidth <= 768;
-    const snapRes = isMobile ? 0.65 : 1.0;
+    // Skip expensive html2canvas/WebGL refraction on mobile (flat Nintendo eShop theme)
+    if (isMobile) return;
+    const snapRes = 1.0;
 
     // 1. Top Navigation Pill Dock (only once)
     const navDock = document.querySelector('.liquidGL-nav:not([data-lgl-bound])');
@@ -1417,12 +1419,17 @@ function renderProjects(projects) {
     container.innerHTML = `
         <div class="proj-header-bar">
             ${renderSectionTitle(projects.number || '03', projects.title || 'Featured Projects')}
-            <button type="button" class="proj-filter-toggle" id="proj-filter-toggle" aria-label="Filter kategori proyek" aria-expanded="false">
+            <button type="button" class="proj-filter-toggle" id="proj-filter-toggle" aria-label="Filter projects by category" aria-expanded="false">
                 <i data-lucide="sliders-horizontal"></i>
                 <span id="proj-filter-current">All</span>
             </button>
             <div class="proj-filter-dock" id="proj-filter-dock" role="tablist" aria-label="Filter projects">
-                <div class="proj-filter-drawer-title">Kategori</div>
+                <div class="proj-filter-drawer-head">
+                    <div class="proj-filter-drawer-title">Categories</div>
+                    <button type="button" class="proj-filter-close" id="proj-filter-close" aria-label="Close categories">
+                        <i data-lucide="x"></i>
+                    </button>
+                </div>
                 ${filterPills}
             </div>
         </div>
@@ -1446,8 +1453,10 @@ function renderProjects(projects) {
     };
 
     if (toggleBtn && dock && backdrop) {
+        const closeBtn = document.getElementById('proj-filter-close');
         toggleBtn.addEventListener('click', () => setDrawerOpen(!dock.classList.contains('open')));
         backdrop.addEventListener('click', () => setDrawerOpen(false));
+        if (closeBtn) closeBtn.addEventListener('click', () => setDrawerOpen(false));
         dock.addEventListener('click', (e) => {
             const pill = e.target.closest('.proj-filter-pill');
             if (pill) {
@@ -1639,7 +1648,7 @@ function renderExperience(exp) {
         <button class="exp-filter-pill proj-filter-pill ${c === 'All' ? 'active' : ''}" data-exp-cat="${c}" type="button">${c}</button>
     `).join('');
 
-    const years = ['2019', '2020', '2022', '2024', '2025', '2026'];
+    const years = ['2019', '2020', '2022', '2023', '2024', '2025', '2026'];
     const yearNodes = [
         `<button class="exp-year-node active" data-exp-year="All" type="button"><span class="exp-year-dot"></span><span class="exp-year-label">All</span></button>`,
         ...years.map(y => `<button class="exp-year-node" data-exp-year="${y}" type="button"><span class="exp-year-dot"></span><span class="exp-year-label">${y}</span></button>`)
@@ -1855,7 +1864,7 @@ function renderContact(contact) {
                 <div class="contact-form-row">
                     <div class="contact-field">
                         <label for="form-name">Your Name</label>
-                        <input type="text" id="form-name" name="name" placeholder="Sapta Wiguna" required>
+                        <input type="text" id="form-name" name="name" placeholder="Your name" required>
                     </div>
                     <div class="contact-field">
                         <label for="form-email">Your Email</label>

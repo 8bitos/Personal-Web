@@ -577,6 +577,21 @@
         "thumbnail": "8bitools/tool/8bitgym/icon.svg"
       },
       {
+        "title": "ExcelLab — Interactive Excel Simulator",
+        "category": "Education & Web Tool",
+        "desc": "An interactive Excel learning platform and live formula simulator covering basic functions, VLOOKUP, HLOOKUP, Pivot Tables, and hands-on practice quizzes with comma/semicolon regional separator support.",
+        "icon": "table",
+        "tech": [
+          "HTML5",
+          "CSS3",
+          "JavaScript",
+          "Formula Engine"
+        ],
+        "liveUrl": "8bitools/tool/belajar-excel/index.html",
+        "codeUrl": "",
+        "thumbnail": "assets/Project/tool-excellab.svg"
+      },
+      {
         "title": "Next-Gen Hydroponics Mobile App",
         "category": "IoT & Mobile Application",
         "desc": "A smart hydroponics system integrated with IoT, Web, AI, and Solar Energy created during an MBKM internship with DAGO Engineering. Engineered the mobile application for real-time sensor monitoring and automation control.",

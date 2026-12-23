@@ -1,0 +1,1200 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ExcelLab — Materi Pembelajaran & Simulator Excel Interaktif (VLOOKUP, HLOOKUP, Pivot Table)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- =====================================================================
+       TOP NAVIGATION BAR
+       ===================================================================== -->
+  <header class="topbar">
+    <a href="#beranda" class="brand" data-nav="beranda">
+      <div class="brand-mark">X</div>
+      <div class="brand-text">
+        <strong>ExcelLab Interaktif</strong>
+        <span>Materi &amp; Simulator Langsung</span>
+      </div>
+    </a>
+
+    <nav class="topbar-nav" aria-label="Modul Pembelajaran">
+      <button class="nav-pill active" data-target="beranda">Beranda</button>
+      <button class="nav-pill" data-target="dasar">Fungsi Dasar</button>
+      <button class="nav-pill" data-target="vlookup">VLOOKUP <span class="badge-star" title="Materi Fokus">★</span></button>
+      <button class="nav-pill" data-target="hlookup">HLOOKUP <span class="badge-star" title="Materi Fokus">★</span></button>
+      <button class="nav-pill" data-target="pivot">Pivot Table <span class="badge-star" title="Materi Fokus">★</span></button>
+      <button class="nav-pill" data-target="latihan">Latihan &amp; Kuis</button>
+    </nav>
+
+    <div class="topbar-controls">
+      <div class="sep-toggle" title="Sesuaikan tanda pemisah rumus dengan pengaturan regional Excel Anda (US pakai koma, Indonesia pakai titik koma)">
+        <span>Pemisah:</span>
+        <div class="sep-toggle-btns">
+          <button class="sep-btn active" id="btnSepComma" data-sep=",">,</button>
+          <button class="sep-btn" id="btnSepSemi" data-sep=";">;</button>
+        </div>
+      </div>
+      <button class="btn-demo-mode" id="btnDemoMode" title="Perbesar teks & tabel agar nyaman saat presentasi / proyektor">
+        <span>🖥️</span> Mode Demo
+      </button>
+    </div>
+  </header>
+
+  <!-- =====================================================================
+       MAIN CONTENT CONTAINER
+       ===================================================================== -->
+  <main class="main-wrap">
+
+    <!-- ===================================================================
+         MODULE 0: BERANDA (TUJUAN, MANFAAT, PETA MATERI, REFERENSI $)
+         =================================================================== -->
+    <section id="view-beranda" class="module-view active">
+      <div class="hero-card">
+        <div class="hero-content">
+          <div class="hero-eyebrow">📊 Modul Pembelajaran &amp; Simulasi Berbasis Web</div>
+          <h1 class="hero-title">Kuasai Excel Praktis: Fungsi Dasar, VLOOKUP, HLOOKUP &amp; Pivot Table</h1>
+          <p class="hero-desc">
+            Belajar konsep, tujuan, manfaat, hingga <strong>simulasi langsung di browser</strong> tanpa perlu install apa pun.
+            Ubah angka, jalankan animasi pencarian sel, susun Pivot Table dengan drag &amp; drop, dan uji rumus Anda secara instan.
+          </p>
+          <div class="hero-actions">
+            <button class="btn btn-white" data-jump="vlookup">▶ Simulasi VLOOKUP</button>
+            <button class="btn btn-glass" data-jump="hlookup">↔ Simulasi HLOOKUP</button>
+            <button class="btn btn-glass" data-jump="pivot">⚡ Lab Pivot Table</button>
+            <button class="btn btn-glass" data-jump="latihan">🎯 Uji Rumus</button>
+          </div>
+        </div>
+
+        <div class="hero-visual">
+          <div class="hero-mini-bar">
+            <span class="fx">fx</span>
+            <span id="heroFormulaPreview">=VLOOKUP(F2, $A$2:$D$7, 4, FALSE)</span>
+          </div>
+          <div class="hero-roadmap-list">
+            <div class="hero-roadmap-item" data-jump="dasar">
+              <div class="left">
+                <div class="step-num">1</div>
+                <div>
+                  <strong>Fungsi Esensial Excel</strong>
+                  <small>SUM, AVERAGE, MAX/MIN, IF, SUMIF, COUNTIF</small>
+                </div>
+              </div>
+              <span class="go">Buka →</span>
+            </div>
+            <div class="hero-roadmap-item" data-jump="vlookup">
+              <div class="left">
+                <div class="step-num">2</div>
+                <div>
+                  <strong>VLOOKUP (Vertikal)</strong>
+                  <small>Exact vs Approx Match + Animasi Pencarian</small>
+                </div>
+              </div>
+              <span class="go">Demo →</span>
+            </div>
+            <div class="hero-roadmap-item" data-jump="hlookup">
+              <div class="left">
+                <div class="step-num">3</div>
+                <div>
+                  <strong>HLOOKUP (Horizontal)</strong>
+                  <small>Tabel mendatar + Perbandingan VLOOKUP</small>
+                </div>
+              </div>
+              <span class="go">Demo →</span>
+            </div>
+            <div class="hero-roadmap-item" data-jump="pivot">
+              <div class="left">
+                <div class="step-num">4</div>
+                <div>
+                  <strong>Pivot Table &amp; Slicer</strong>
+                  <small>Drag-and-drop 4 area, Grafik &amp; Refresh</small>
+                </div>
+              </div>
+              <span class="go">Simulasi →</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tujuan & Manfaat -->
+      <div class="section-block grid-2">
+        <div class="card">
+          <span class="pill-tag pill-green">🎯 Tujuan Pembelajaran</span>
+          <h2 class="mt-12">Apa yang Akan Anda Kuasai?</h2>
+          <ul class="goal-list">
+            <li>
+              <span class="goal-check">✓</span>
+              <span><strong>Memahami logika rumus Excel:</strong> Mengenal alamat sel, rentang (<em>range</em>), referensi absolut (<code>$</code>), serta fungsi agregasi &amp; logika dasar.</span>
+            </li>
+            <li>
+              <span class="goal-check">✓</span>
+              <span><strong>Menguasai VLOOKUP &amp; HLOOKUP:</strong> Mampu menghubungkan dan mengambil data antar tabel (vertikal maupun horizontal) baik untuk kecocokan persis (<code>FALSE</code>) maupun rentang nilai (<code>TRUE</code>).</span>
+            </li>
+            <li>
+              <span class="goal-check">✓</span>
+              <span><strong>Meringkas data besar dengan Pivot Table:</strong> Menyusun laporan lintas dimensi (baris, kolom, nilai, filter, slicer) dalam hitungan detik tanpa rumus panjang.</span>
+            </li>
+            <li>
+              <span class="goal-check">✓</span>
+              <span><strong>Menangani error secara profesional:</strong> Memahami penyebab <code>#N/A</code>, <code>#REF!</code>, <code>#VALUE!</code>, dan cara menanganinya dengan <code>IFERROR</code>.</span>
+            </li>
+          </ul>
+        </div>
+
+        <div class="card">
+          <span class="pill-tag pill-blue">💡 Manfaat Nyata di Dunia Kerja &amp; Studi</span>
+          <h2 class="mt-12">Mengapa Skill Ini Sangat Dicari?</h2>
+          <div class="grid-2 mt-16">
+            <div class="benefit-card">
+              <div class="benefit-icon">⏱️</div>
+              <h4>Hemat Waktu 80%</h4>
+              <p>Rekap ribuan baris data penjualan, absensi, atau inventaris yang biasanya makan berjam-jam selesai dalam hitungan detik.</p>
+            </div>
+            <div class="benefit-card">
+              <div class="benefit-icon">🛡️</div>
+              <h4>Minim Human Error</h4>
+              <p>Mengganti salin-tempel manual dengan VLOOKUP/HLOOKUP menghilangkan risiko salah ketik harga, NIM, atau kode barang.</p>
+            </div>
+            <div class="benefit-card">
+              <div class="benefit-icon">📈</div>
+              <h4>Keputusan Berbasis Data</h4>
+              <p>Pivot Table memudahkan manajemen melihat produk terlaris, cabang terbaik, dan tren bulanan secara instan.</p>
+            </div>
+            <div class="benefit-card">
+              <div class="benefit-icon">💼</div>
+              <h4>Standar Tes Kerja</h4>
+              <p>VLOOKUP, HLOOKUP, IF, dan Pivot Table adalah 4 materi paling sering keluar pada tes admin, finance, HR, hingga data analyst.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Interactive Beginner Intro: Kenalan dengan Kotak-Kotak Excel dari Nol -->
+      <div class="section-block beginner-guide">
+        <div class="beginner-guide-head">
+          <div>
+            <span class="pill-tag pill-green">🐣 Baru Pertama Kali Pakai Excel? Mulai di Sini!</span>
+            <h2 class="mt-12">Kenalan dengan "Peta Kotak-Kotak" Excel dalam 1 Menit</h2>
+            <p class="text-muted mt-12">
+              Anggap saja Excel seperti <strong>buku tulis kotak-kotak + kalkulator pintar</strong>. Sebelum belajar VLOOKUP, HLOOKUP, dan Pivot Table,
+              Anda cukup mengenal <strong>4 istilah dasar</strong> ini. Coba <strong>klik kotak mana saja</strong> pada tabel di kanan!
+            </p>
+          </div>
+          <button class="btn btn-secondary btn-sm" id="btnToggleRangeDemo">🟧 Sorot Contoh Range (A2:C4)</button>
+        </div>
+
+        <div class="grid-2" style="align-items:start;">
+          <div style="display:grid; gap:10px;">
+            <div class="analogy-box">
+              <h4>1. Kolom (A, B, C) vs Baris (1, 2, 3)</h4>
+              <p>
+                <strong>Kolom</strong> berdiri <strong>tegak ke bawah</strong> (seperti tiang rumah), namanya memakai <strong>HURUF</strong> (<code>A, B, C...</code>).<br/>
+                <strong>Baris</strong> berbaring <strong>mendatar ke samping</strong> (seperti antrean), namanya memakai <strong>ANGKA</strong> (<code>1, 2, 3...</code>).
+              </p>
+            </div>
+            <div class="analogy-box" style="border-left-color:var(--arg-1);">
+              <h4>2. Sel (Cell) = Alamat 1 Kotak</h4>
+              <p>
+                Pertemuan Kolom dan Baris disebut <strong>Sel</strong> — persis seperti koordinat papan catur!
+                Contoh: kotak di <strong>Kolom B</strong> dan <strong>Baris 3</strong> disebut sel <strong><code>B3</code></strong>.
+              </p>
+            </div>
+            <div class="analogy-box" style="border-left-color:var(--arg-2);">
+              <h4>3. Range = Kumpulan Kotak (Blok Tabel)</h4>
+              <p>
+                Jika kita memblok dari kotak <code>A2</code> sampai <code>C4</code>, Excel menulisnya <strong><code>A2:C4</code></strong>.
+                Tanda titik dua (<code>:</code>) artinya <strong>"sampai dengan"</strong>.
+              </p>
+            </div>
+            <div class="analogy-box" style="border-left-color:var(--arg-3);">
+              <h4>4. Aturan Emas Rumus: Wajib Awali Tanda <code>=</code></h4>
+              <p>
+                Setiap ingin menyuruh Excel menghitung otomatis, ketik tanda <strong><code>=</code></strong> terlebih dahulu (misal <code>=SUM(C2:C4)</code>).
+                Tanpa <code>=</code>, Excel hanya menganggapnya tulisan biasa. Tanda pemisah antar bagian rumus bisa koma (<code>,</code>) atau titik koma (<code>;</code>) tergantung pengaturan laptop Anda.
+              </p>
+            </div>
+          </div>
+
+          <div style="display:grid; gap:12px;">
+            <div class="excel-window">
+              <div class="excel-titlebar">
+                <span>Peta Sel Interaktif — Klik Kotak Mana Saja!</span>
+                <span id="ceActiveBadge">Sel Aktif: B3</span>
+              </div>
+              <div class="sheet-scroll">
+                <table class="sheet-table cell-explorer-table" id="cellExplorerTable"></table>
+              </div>
+            </div>
+            <div class="result-banner" id="cellExplorerReadout">
+              <div class="lbl">📍 Penjelasan Kotak yang Anda Klik</div>
+              <div class="val" style="font-size:1.15rem;" id="ceReadoutTitle">Sel B3 = "Pulpen"</div>
+              <p class="explain" id="ceReadoutDesc">
+                Kotak ini adalah pertemuan <strong>Kolom B</strong> (berdiri tegak) dan <strong>Baris 3</strong> (mendatar ke samping).
+                Jadi alamat koordinatnya ditulis <code>B3</code>.
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Interactive Mini-Demo: Konsep Wajib Referensi Absolut ($) -->
+      <div class="section-block card">
+        <div class="flex-between">
+          <div>
+            <span class="pill-tag pill-amber">🔑 Bekal Wajib Sebelum VLOOKUP &amp; HLOOKUP</span>
+            <h2 class="mt-12">Simulasi Referensi Relatif vs Absolut (Tombol <code>F4</code> / Tanda <code>$</code>)</h2>
+            <p class="text-muted mt-12">
+              Kesalahan #1 pemula saat menyalin (<em>drag</em>) rumus ke bawah adalah lupa mengunci alamat tabel dengan <code>$</code>.
+              Coba klik tombol di bawah untuk melihat perbedaan hasil saat rumus ditarik dari baris 2 ke baris 4!
+            </p>
+          </div>
+          <div class="flex-gap">
+            <button class="btn btn-secondary btn-sm" id="btnRefRelative">❌ Tanpa Kunci (Relatif)</button>
+            <button class="btn btn-primary btn-sm" id="btnRefAbsolute">🔒 Pakai Tanda $ (Absolut)</button>
+          </div>
+        </div>
+
+        <div class="ref-demo-grid">
+          <div>
+            <div class="excel-window">
+              <div class="excel-titlebar">
+                <span>Simulasi Tarik Rumus ke Bawah (Autofill)</span>
+                <span id="refModeBadge">Mode: Absolut ($E$2)</span>
+              </div>
+              <div class="sheet-scroll">
+                <table class="sheet-table" id="refDemoTable"></table>
+              </div>
+            </div>
+          </div>
+          <div class="result-banner" id="refDemoExplain">
+            <div class="lbl">Penjelasan Interaktif</div>
+            <div class="val" style="font-size:1.1rem;">Tanda <code>$</code> mengunci sel PPN ($E$2)</div>
+            <p class="explain">
+              Saat rumus ditarik dari C2 ke C4, referensi <code>B2</code> ikut turun menjadi <code>B3</code> dan <code>B4</code> (bagus!),
+              sedangkan <code>$E$2</code> tetap terkunci di tarif PPN 11%. Begitu pula pada VLOOKUP, kunci <code>$A$2:$D$7</code> agar tabel referensi tidak ikut melorot ke bawah!
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================
+         MODULE 1: FUNGSI ESENSIAL EXCEL & PLAYGROUND RUMUS
+         =================================================================== -->
+    <section id="view-dasar" class="module-view">
+      <div class="section-header">
+        <div>
+          <div class="eyebrow">Modul 1 • Fondasi Analisis Data</div>
+          <h2>Fungsi Dasar &amp; Kondisional yang Wajib Dikuasai</h2>
+          <p>
+            Klik salah satu kartu fungsi untuk langsung mengujinya di <strong>Spreadsheet Interaktif</strong> di bawah.
+            Anda juga dapat mengubah angka Unit atau Harga secara langsung untuk melihat seluruh rumus menghitung ulang otomatis!
+          </p>
+        </div>
+        <button class="btn btn-secondary btn-sm" id="btnResetBasicSheet">↺ Reset Data Tabel</button>
+      </div>
+
+      <!-- Cards of Functions -->
+      <div class="grid-3" id="basicFnCards"></div>
+
+      <!-- Interactive Mini Excel Playground -->
+      <div class="section-block card">
+        <div class="flex-between mb-12">
+          <div>
+            <h3>🧪 Playground Rumus Langsung (Edit Sel &amp; Coba Formula Bar)</h3>
+            <p class="text-muted">Ubah nilai di kolom <strong>C (Unit)</strong> atau <strong>D (Harga Satuan)</strong>, atau ketik rumus sendiri di bar <code>fx</code> lalu tekan Enter.</p>
+          </div>
+          <div class="flex-gap" id="basicPresetBtns"></div>
+        </div>
+
+        <div class="excel-window">
+          <div class="excel-titlebar">
+            <div class="dots"><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>
+            <span>Rekap_Penjualan_Harian.xlsx — Sheet1</span>
+            <span>Edit Langsung Aktif ✎</span>
+          </div>
+          <div class="excel-formulabar">
+            <div class="excel-namebox">F2</div>
+            <div class="excel-fx">fx</div>
+            <input type="text" id="basicFormulaInput" class="formula-input" value="=SUM(E2:E7)" aria-label="Masukkan rumus Excel" />
+            <button class="btn btn-primary btn-sm" id="btnEvalBasicFormula" style="margin:4px 8px;">Hitung ↵</button>
+          </div>
+          <div class="sheet-scroll">
+            <table class="sheet-table" id="basicSheetTable"></table>
+          </div>
+        </div>
+
+        <div class="grid-2 mt-16">
+          <div class="result-banner" id="basicEvalBanner">
+            <div class="lbl">Hasil Evaluasi Rumus di F2</div>
+            <div class="val" id="basicEvalValue">Rp 152.590.000</div>
+            <div class="explain" id="basicEvalExplain">Menjumlahkan seluruh nilai pada kolom Total Penjualan (E2 sampai E7).</div>
+          </div>
+          <div class="card" style="padding:14px 16px; background:var(--bg-subtle);">
+            <div class="lbl" style="font-size:0.74rem; font-weight:800; color:var(--text-muted); text-transform:uppercase;">Ringkasan Otomatis (Live Recalc)</div>
+            <div class="grid-2 mt-12" style="gap:10px;" id="basicLiveStats"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================
+         MODULE 2: VLOOKUP (VERTICAL LOOKUP) — FLAGSHIP LAB
+         =================================================================== -->
+    <section id="view-vlookup" class="module-view">
+      <div class="section-header">
+        <div>
+          <div class="eyebrow">Modul 2 • Fokus Utama #1</div>
+          <h2>VLOOKUP — Pencarian Data Vertikal (Dari Atas ke Bawah)</h2>
+          <p>
+            <strong>Tujuan:</strong> Mengambil informasi dari tabel referensi yang tersusun ke bawah (kolom demi kolom) berdasarkan sebuah nilai kunci unik.
+            <strong>Manfaat:</strong> Menggabungkan data antar sheet secara otomatis — misalnya mengisi Nama &amp; Harga Produk di faktur hanya dari Kode Barang.
+          </p>
+        </div>
+        <span class="pill-tag pill-green">⬇ Cari ke Bawah → Ambil ke Kanan</span>
+      </div>
+
+      <!-- Beginner Zero-to-Hero Guide for VLOOKUP -->
+      <div class="beginner-guide">
+        <div class="beginner-guide-head">
+          <div>
+            <span class="pill-tag pill-green">🐣 Penjelasan Dari Nol (Untuk Pemula yang Belum Pernah Pakai Excel)</span>
+            <h3 class="mt-12" style="font-size:1.25rem;">Bayangkan Kamu Jadi Kasir Minimarket dengan Buku Daftar Harga!</h3>
+          </div>
+          <span class="pill-tag pill-blue">V = Vertical (Turun ke Bawah)</span>
+        </div>
+
+        <div class="analogy-box">
+          <h4>🛒 Analogi Sehari-hari: Mengapa Kita Butuh VLOOKUP?</h4>
+          <p>
+            Bayangkan kamu bekerja sebagai kasir dan punya <strong>tabel daftar harga 500 barang</strong> yang ditulis memanjang <strong>dari atas ke bawah</strong> (Kode di kiri, Nama di tengah, Harga di kanan).
+            Saat pelanggan membeli barang berkode <code>PRD-003</code>, daripada mengetik nama &amp; harganya secara manual (lama dan rawan salah ketik!), kita cukup menyuruh Excel mencarikannya otomatis dengan <strong>VLOOKUP</strong>.
+          </p>
+        </div>
+
+        <div class="motion-steps">
+          <div class="motion-step">
+            <div class="motion-icon">⬇</div>
+            <div>
+              <strong>Gerakan 1: Mata Turun ke Bawah (Vertikal)</strong>
+              <p>Excel menelusuri <strong>kolom paling kiri</strong> dari atas ke bawah satu per satu (<code>PRD-001</code>, <code>PRD-002</code>, <code>PRD-003</code>...) sampai ketemu kode yang cocok!</p>
+            </div>
+          </div>
+          <div class="motion-step">
+            <div class="motion-icon" style="background:var(--arg-3);">➡</div>
+            <div>
+              <strong>Gerakan 2: Mata Geser ke Kanan</strong>
+              <p>Setelah barisnya ketemu, Excel langsung <strong>bergeser ke kanan</strong> ke nomor kolom yang kamu minta (misal kolom ke-4 untuk Harga) lalu menyalin nilainya!</p>
+            </div>
+          </div>
+        </div>
+
+        <h4 class="mt-16" style="font-size:0.96rem;">💬 Bedah 4 Pertanyaan Sederhana di Dalam Rumus VLOOKUP:</h4>
+        <div class="qa-grid-4">
+          <div class="qa-card c-blue">
+            <div class="qa-q">Pertanyaan 1</div>
+            <h4>"Mau cari apa?"</h4>
+            <p>Ini disebut <code>lookup_value</code>. Cukup klik kotak tempat kamu mengetik kode yang mau dicari (misal sel <code>F3</code> berisi <code>PRD-003</code>).</p>
+          </div>
+          <div class="qa-card c-amber">
+            <div class="qa-q">Pertanyaan 2</div>
+            <h4>"Carinya di tabel mana?"</h4>
+            <p>Ini disebut <code>table_array</code>. Blok seluruh isi tabel daftar harga (<code>$A$2:$D$7</code>). <strong>Wajib:</strong> kolom kodenya harus berada di paling kiri area yang diblok!</p>
+          </div>
+          <div class="qa-card c-violet">
+            <div class="qa-q">Pertanyaan 3</div>
+            <h4>"Ambil kolom ke berapa?"</h4>
+            <p>Ini disebut <code>col_index_num</code>. Hitung dari kiri: Kolom 1 = Kode, Kolom 2 = Nama, Kolom 3 = Kategori, Kolom 4 = Harga. Mau ambil Harga? Cukup tulis angka <strong><code>4</code></strong>!</p>
+          </div>
+          <div class="qa-card c-green">
+            <div class="qa-q">Pertanyaan 4</div>
+            <h4>"Sama persis atau rentang?"</h4>
+            <p>Ini disebut <code>range_lookup</code>. Tulis <strong><code>FALSE</code> (atau <code>0</code>)</strong> jika harus sama persis (dipakai 95% kasus!). Tulis <strong><code>TRUE</code> (atau <code>1</code>)</strong> khusus rentang angka bertingkat seperti nilai 0–100 ke Grade A/B/C.</p>
+          </div>
+        </div>
+
+        <div class="trick-banner">
+          <div style="font-size:1.3rem;">💡</div>
+          <div>
+            <strong>Cara Mengetik VLOOKUP di Excel Asli (5 Langkah Anti-Gagal):</strong><br/>
+            (1) Klik sel kosong tempat hasil ingin muncul → (2) Ketik <code>=VLOOKUP(</code> lalu klik sel kode yang dicari → (3) Ketik pemisah (<code>,</code> atau <code>;</code>), blok seluruh tabel referensi, lalu tekan tombol <strong><code>F4</code></strong> agar muncul tanda <code>$</code> → (4) Ketik nomor kolom hasil (misal <code>4</code>) → (5) Ketik <code>FALSE)</code> lalu tekan <strong>Enter</strong>! Sekarang coba langsung di simulator di bawah dan tekan tombol <strong>▶ Demo Animasi Pencarian</strong>.
+          </div>
+        </div>
+      </div>
+
+      <!-- Interactive Formula Anatomy -->
+      <div class="card">
+        <div class="flex-between">
+          <h3>Anatomi Rumus VLOOKUP <span class="text-muted" style="font-weight:500;">(Klik tiap parameter untuk melihat sorotan pada tabel)</span></h3>
+          <span class="pill-tag pill-amber">Syarat Wajib: Kunci harus di kolom paling kiri!</span>
+        </div>
+
+        <div class="excel-window mt-12">
+          <div class="excel-formulabar">
+            <div class="excel-namebox">G3</div>
+            <div class="excel-fx">fx</div>
+            <div class="formula-display" id="vlookupFormulaBar"></div>
+          </div>
+        </div>
+
+        <div class="anatomy-grid" id="vlookupAnatomy">
+          <div class="anatomy-card" data-arg="1">
+            <code class="tok-1">1. lookup_value</code>
+            <h4>Nilai yang Dicari</h4>
+            <p>Kunci pencarian (misal Kode <code>PRD-003</code> atau alamat sel <code>F3</code>) yang ingin dicocokkan di kolom pertama tabel.</p>
+          </div>
+          <div class="anatomy-card" data-arg="2">
+            <code class="tok-2">2. table_array</code>
+            <h4>Area Tabel Referensi</h4>
+            <p>Rentang tabel sumber data (misal <code>$A$2:$D$7</code>). Kunci dengan <code>$</code> agar tidak bergeser saat disalin!</p>
+          </div>
+          <div class="anatomy-card" data-arg="3">
+            <code class="tok-3">3. col_index_num</code>
+            <h4>Nomor Urut Kolom</h4>
+            <p>Urutan kolom hasil dihitung dari kiri tabel referensi (Kolom A = 1, B = 2, C = 3, D = 4).</p>
+          </div>
+          <div class="anatomy-card" data-arg="4">
+            <code class="tok-4">4. [range_lookup]</code>
+            <h4>Mode Pencocokan</h4>
+            <p><code>FALSE</code> (0) = sama persis (paling sering). <code>TRUE</code> (1) = mendekati/rentang nilai (kolom 1 wajib urut naik).</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Interactive VLOOKUP Simulator -->
+      <div class="section-block">
+        <div class="tab-bar">
+          <button class="tab-btn active" data-vcase="exact">📦 Kasus 1: Katalog Produk (FALSE / Exact Match)</button>
+          <button class="tab-btn" data-vcase="approx">🎓 Kasus 2: Konversi Grade Nilai (TRUE / Approximate)</button>
+        </div>
+
+        <div class="sim-layout">
+          <!-- Controls -->
+          <div class="sim-controls">
+            <div class="control-group">
+              <label for="vLookupInput">
+                <span id="vKeyLabel">Kode Produk (lookup_value)</span>
+                <span class="pill-tag pill-blue">Arg 1</span>
+              </label>
+              <input type="text" id="vLookupInput" value="PRD-003" />
+              <div class="flex-gap mt-12" id="vQuickPills"></div>
+            </div>
+
+            <div class="control-group">
+              <label for="vColIndex">
+                <span>Nomor Kolom Hasil (col_index_num)</span>
+                <span class="pill-tag pill-violet">Arg 3</span>
+              </label>
+              <select id="vColIndex"></select>
+            </div>
+
+            <div class="control-group">
+              <label>
+                <span>Mode Pencocokan (range_lookup)</span>
+                <span class="pill-tag pill-green">Arg 4</span>
+              </label>
+              <div class="seg-control">
+                <button class="seg-btn active" id="vModeFalse" data-approx="false">FALSE (0) • Persis</button>
+                <button class="seg-btn" id="vModeTrue" data-approx="true">TRUE (1) • Rentang</button>
+              </div>
+            </div>
+
+            <label class="toggle-row">
+              <span>🛡️ Bungkus dengan <code>IFERROR(..., "Data Tidak Ada")</code></span>
+              <input type="checkbox" id="vUseIfError" />
+            </label>
+
+            <div class="flex-gap">
+              <button class="btn btn-primary" id="btnAnimateVlookup" style="flex:1;">▶ Demo Animasi Pencarian</button>
+              <button class="btn btn-secondary btn-sm" id="btnResetVlookup">↺ Reset</button>
+            </div>
+
+            <div class="result-banner" id="vResultBanner">
+              <div class="lbl">Hasil Output VLOOKUP (Sel G3)</div>
+              <div class="val" id="vResultVal">Rp 2.150.000</div>
+              <div class="explain" id="vResultExplain"></div>
+            </div>
+          </div>
+
+          <!-- Spreadsheet Visual -->
+          <div style="display:grid; gap:14px;">
+            <div class="excel-window">
+              <div class="excel-titlebar">
+                <div class="dots"><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>
+                <span id="vSheetTitle">Kasus 1: Katalog Harga Produk (Exact Match / FALSE)</span>
+                <span>Klik sel tabel untuk edit ✎</span>
+              </div>
+              <div class="sheet-scroll">
+                <table class="sheet-table" id="vlookupTable"></table>
+              </div>
+            </div>
+
+            <!-- Live Lookup Box & Trace Log -->
+            <div class="grid-2">
+              <div class="excel-window">
+                <div class="excel-titlebar" style="background:#14221b;">
+                  <span>Area Formulir Pencarian (Output Live)</span>
+                  <span>F3 → G3</span>
+                </div>
+                <div class="sheet-scroll">
+                  <table class="sheet-table" id="vlookupOutputMini"></table>
+                </div>
+              </div>
+              <div class="step-log" id="vStepLog">
+                <div class="log-title">🧭 Jejak Langkah Kerja Excel</div>
+                <div id="vStepLogBody">Klik tombol "Demo Animasi Pencarian" untuk melihat Excel memindai kolom A dari atas ke bawah, lalu bergerak ke kanan.</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Troubleshooting Common Errors -->
+      <div class="section-block card">
+        <h3>🚨 Error yang Sering Terjadi di VLOOKUP &amp; Cara Mengatasinya</h3>
+        <p class="text-muted mt-12">Coba langsung di simulator atas: ketik <code>PRD-999</code> untuk memicu <code>#N/A</code>, atau pilih kolom ke-5 untuk memicu <code>#REF!</code>.</p>
+        <div class="grid-4 mt-16">
+          <div class="error-card">
+            <div class="error-code">#N/A</div>
+            <p style="font-size:0.83rem;"><strong>Data tidak ditemukan.</strong> Penyebab: salah ketik, ada spasi tersembunyi (<code>TRIM</code>), atau format angka vs teks beda. Solusi: cek kunci atau bungkus dengan <code>IFERROR</code>.</p>
+          </div>
+          <div class="error-card">
+            <div class="error-code">#REF!</div>
+            <p style="font-size:0.83rem;"><strong>Nomor kolom melebihi tabel.</strong> Misalnya <code>table_array</code> hanya 4 kolom (A:D), tetapi <code>col_index_num</code> diisi <code>5</code>.</p>
+          </div>
+          <div class="error-card">
+            <div class="error-code">#VALUE!</div>
+            <p style="font-size:0.83rem;"><strong>Argumen tidak valid.</strong> Terjadi jika <code>col_index_num</code> diisi kurang dari <code>1</code> (misal 0 atau negatif).</p>
+          </div>
+          <div class="error-card" style="border-left-color:var(--arg-2); background:#fffdf5; border-color:#fde68a;">
+            <div class="error-code" style="color:var(--warning);">Lupa Kunci ($)</div>
+            <p style="font-size:0.83rem;"><strong>Hasil berubah jadi #N/A di baris bawah!</strong> Karena <code>A2:D7</code> ikut bergeser jadi <code>A3:D8</code>. Selalu tekan <code>F4</code> jadi <code>$A$2:$D$7</code>.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================
+         MODULE 3: HLOOKUP (HORIZONTAL LOOKUP) — FLAGSHIP LAB
+         =================================================================== -->
+    <section id="view-hlookup" class="module-view">
+      <div class="section-header">
+        <div>
+          <div class="eyebrow">Modul 3 • Fokus Utama #2</div>
+          <h2>HLOOKUP — Pencarian Data Horizontal (Dari Kiri ke Kanan)</h2>
+          <p>
+            <strong>Tujuan:</strong> Mencari nilai kunci pada <strong>baris paling atas</strong> sebuah tabel yang tersusun mendatar (horizontal), lalu mengambil data di baris bawahnya.
+            <strong>Manfaat:</strong> Ideal untuk tabel tarif per periode/bulan (Jan–Jun), jadwal mingguan, atau skema diskon grosir mendatar.
+          </p>
+        </div>
+        <span class="pill-tag pill-violet">➡ Cari ke Kanan → Ambil ke Bawah</span>
+      </div>
+
+      <!-- Beginner Zero-to-Hero Guide for HLOOKUP -->
+      <div class="beginner-guide">
+        <div class="beginner-guide-head">
+          <div>
+            <span class="pill-tag pill-violet">🐣 Penjelasan Dari Nol (Untuk Pemula yang Belum Pernah Pakai Excel)</span>
+            <h3 class="mt-12" style="font-size:1.25rem;">Bayangkan Papan Jadwal Bulan yang Memanjang ke Samping!</h3>
+          </div>
+          <span class="pill-tag pill-blue">H = Horizontal (Geser ke Samping)</span>
+        </div>
+
+        <div class="analogy-box" style="border-left-color:var(--arg-3);">
+          <h4>📅 Analogi Sehari-hari: Apa Bedanya dengan VLOOKUP?</h4>
+          <p>
+            Tidak semua tabel di kantor disusun memanjang ke bawah. Kadang tabel disusun <strong>mendatar ke samping (horizontal)</strong> — contohnya tabel target bulanan di mana <code>Jan | Feb | Mar | Apr | Mei | Jun</code> berjejer di <strong>baris paling atas</strong>, lalu Target Omzet, Bonus %, dan Nama PIC ditulis di baris-baris bawahnya.
+            Kalau tabelnya tidur/mendatar seperti ini, VLOOKUP tidak bisa membacanya — di sinilah <strong>HLOOKUP</strong> bekerja!
+          </p>
+        </div>
+
+        <div class="motion-steps">
+          <div class="motion-step">
+            <div class="motion-icon" style="background:var(--arg-3);">➡</div>
+            <div>
+              <strong>Gerakan 1: Mata Geser ke Kanan (Horizontal)</strong>
+              <p>Excel menelusuri <strong>baris paling atas</strong> dari kiri ke kanan (<code>Jan → Feb → Mar...</code>) sampai menemukan kata kunci yang cocok!</p>
+            </div>
+          </div>
+          <div class="motion-step">
+            <div class="motion-icon">⬇</div>
+            <div>
+              <strong>Gerakan 2: Mata Turun ke Bawah</strong>
+              <p>Setelah kolom bulannya ketemu, Excel <strong>turun ke bawah</strong> menuju nomor baris yang diminta (misal baris ke-2 untuk Target Omzet, atau baris ke-3 untuk Bonus %).</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="trick-banner">
+          <div style="font-size:1.35rem;">🧠</div>
+          <div>
+            <strong>Trik Ingat 3 Detik (Supaya Tidak Pernah Tertukar VLOOKUP vs HLOOKUP):</strong><br/>
+            • Lihat huruf <strong>V</strong> (ujungnya menunjuk ke <strong>bawah ⬇</strong>) = tabel memanjang ke bawah → cari ke bawah, ambil ke kanan → <strong>VLOOKUP</strong>.<br/>
+            • Lihat huruf <strong>H</strong> (garis tengahnya <strong>mendatar ➡</strong>) = tabel memanjang ke samping → cari ke samping, ambil ke bawah → <strong>HLOOKUP</strong>!
+          </div>
+        </div>
+
+        <h4 class="mt-16" style="font-size:0.96rem;">💬 Bedah 4 Pertanyaan Sederhana di Dalam Rumus HLOOKUP:</h4>
+        <div class="qa-grid-4">
+          <div class="qa-card c-blue">
+            <div class="qa-q">Pertanyaan 1</div>
+            <h4>"Mau cari apa?"</h4>
+            <p><code>lookup_value</code>: Nilai kunci yang ingin dicari di baris paling atas (contoh: bulan <code>"Mar"</code> atau jumlah beli <code>32</code>).</p>
+          </div>
+          <div class="qa-card c-amber">
+            <div class="qa-q">Pertanyaan 2</div>
+            <h4>"Tabel mendatarnya di mana?"</h4>
+            <p><code>table_array</code>: Blok area tabel mulai dari <strong>baris kunci paling atas</strong> sampai baris bawah (misal <code>$B$1:$G$4</code>). Jangan lupa kunci dengan <code>F4</code>!</p>
+          </div>
+          <div class="qa-card c-violet">
+            <div class="qa-q">Pertanyaan 3 (Bedanya di Sini!)</div>
+            <h4>"Ambil BARIS ke berapa?"</h4>
+            <p><code>row_index_num</code>: Hitung <strong>dari atas ke bawah</strong>! Baris 1 = Bulan, Baris 2 = Target Omzet, Baris 3 = Bonus %, Baris 4 = PIC. Mau ambil Bonus? Tulis angka <strong><code>3</code></strong>!</p>
+          </div>
+          <div class="qa-card c-green">
+            <div class="qa-q">Pertanyaan 4</div>
+            <h4>"Sama persis atau rentang?"</h4>
+            <p><code>range_lookup</code>: Sama persis seperti VLOOKUP! <strong><code>FALSE</code> (0)</strong> untuk cocok persis (nama bulan), <strong><code>TRUE</code> (1)</strong> untuk rentang bertingkat (contoh: diskon grosir per jumlah beli).</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Interactive Formula Anatomy -->
+      <div class="card">
+        <div class="flex-between">
+          <h3>Anatomi Rumus HLOOKUP <span class="text-muted" style="font-weight:500;">(Perhatikan bedanya: pakai <code>row_index_num</code>, bukan <code>col_index_num</code>)</span></h3>
+          <span class="pill-tag pill-amber">Syarat Wajib: Kunci harus di baris paling atas!</span>
+        </div>
+
+        <div class="excel-window mt-12">
+          <div class="excel-formulabar">
+            <div class="excel-namebox">C6</div>
+            <div class="excel-fx">fx</div>
+            <div class="formula-display" id="hlookupFormulaBar"></div>
+          </div>
+        </div>
+
+        <div class="anatomy-grid" id="hlookupAnatomy">
+          <div class="anatomy-card" data-arg="1">
+            <code class="tok-1">1. lookup_value</code>
+            <h4>Nilai yang Dicari</h4>
+            <p>Kunci yang dicari di baris pertama tabel referensi (misal <code>"Mar"</code> atau jumlah qty <code>32</code>).</p>
+          </div>
+          <div class="anatomy-card" data-arg="2">
+            <code class="tok-2">2. table_array</code>
+            <h4>Area Tabel Horizontal</h4>
+            <p>Rentang tabel mendatar (misal <code>$B$1:$G$4</code>). Baris pertama rentang ini wajib berisi nilai kunci.</p>
+          </div>
+          <div class="anatomy-card" data-arg="3">
+            <code class="tok-3">3. row_index_num</code>
+            <h4>Nomor Urut Baris</h4>
+            <p>Urutan baris hasil dihitung dari atas tabel referensi (Baris 1 = Kunci, Baris 2 = Target, Baris 3 = Bonus, dst).</p>
+          </div>
+          <div class="anatomy-card" data-arg="4">
+            <code class="tok-4">4. [range_lookup]</code>
+            <h4>Mode Pencocokan</h4>
+            <p><code>FALSE</code> (0) = sama persis. <code>TRUE</code> (1) = mendekati batas bawah (baris 1 wajib urut naik dari kiri ke kanan).</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Interactive HLOOKUP Simulator -->
+      <div class="section-block">
+        <div class="tab-bar">
+          <button class="tab-btn active" data-hcase="exact">📅 Kasus 1: Target &amp; Bonus Bulanan (FALSE / Exact)</button>
+          <button class="tab-btn" data-hcase="approx">🏷️ Kasus 2: Diskon Grosir Berdasarkan Qty (TRUE / Approx)</button>
+        </div>
+
+        <div class="sim-layout">
+          <!-- Controls -->
+          <div class="sim-controls">
+            <div class="control-group">
+              <label for="hLookupInput">
+                <span id="hKeyLabel">Pilih Bulan (lookup_value)</span>
+                <span class="pill-tag pill-blue">Arg 1</span>
+              </label>
+              <input type="text" id="hLookupInput" value="Mar" />
+              <div class="flex-gap mt-12" id="hQuickPills"></div>
+            </div>
+
+            <div class="control-group">
+              <label for="hRowIndex">
+                <span>Nomor Baris Hasil (row_index_num)</span>
+                <span class="pill-tag pill-violet">Arg 3</span>
+              </label>
+              <select id="hRowIndex"></select>
+            </div>
+
+            <div class="control-group">
+              <label>
+                <span>Mode Pencocokan (range_lookup)</span>
+                <span class="pill-tag pill-green">Arg 4</span>
+              </label>
+              <div class="seg-control">
+                <button class="seg-btn active" id="hModeFalse" data-approx="false">FALSE (0) • Persis</button>
+                <button class="seg-btn" id="hModeTrue" data-approx="true">TRUE (1) • Rentang</button>
+              </div>
+            </div>
+
+            <label class="toggle-row">
+              <span>🛡️ Bungkus dengan <code>IFERROR(..., "Tidak Ada")</code></span>
+              <input type="checkbox" id="hUseIfError" />
+            </label>
+
+            <div class="flex-gap">
+              <button class="btn btn-primary" id="btnAnimateHlookup" style="flex:1;">▶ Demo Animasi Horizontal</button>
+              <button class="btn btn-secondary btn-sm" id="btnResetHlookup">↺ Reset</button>
+            </div>
+
+            <div class="result-banner" id="hResultBanner">
+              <div class="lbl">Hasil Output HLOOKUP (Sel C6)</div>
+              <div class="val" id="hResultVal">Rp 150.000.000</div>
+              <div class="explain" id="hResultExplain"></div>
+            </div>
+          </div>
+
+          <!-- Spreadsheet Visual -->
+          <div style="display:grid; gap:14px;">
+            <div class="excel-window">
+              <div class="excel-titlebar">
+                <div class="dots"><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>
+                <span id="hSheetTitle">Kasus 1: Target &amp; Bonus Bulanan (Exact Match / FALSE)</span>
+                <span>Klik sel tabel untuk edit ✎</span>
+              </div>
+              <div class="sheet-scroll">
+                <table class="sheet-table" id="hlookupTable"></table>
+              </div>
+            </div>
+
+            <div class="grid-2">
+              <div class="excel-window">
+                <div class="excel-titlebar" style="background:#14221b;">
+                  <span>Area Output HLOOKUP</span>
+                  <span>B6 → C6</span>
+                </div>
+                <div class="sheet-scroll">
+                  <table class="sheet-table" id="hlookupOutputMini"></table>
+                </div>
+              </div>
+              <div class="step-log" id="hStepLog">
+                <div class="log-title">🧭 Jejak Langkah Kerja Excel</div>
+                <div id="hStepLogBody">Klik tombol "Demo Animasi Horizontal" untuk melihat Excel memindai Baris 1 dari kiri ke kanan, lalu turun ke baris hasil.</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Comparison Table: VLOOKUP vs HLOOKUP + Modern Alternatives -->
+      <div class="section-block card">
+        <h3>⚖️ Perbandingan Cepat: VLOOKUP vs HLOOKUP (+ Kapan Pakai INDEX-MATCH / XLOOKUP?)</h3>
+        <div class="sheet-scroll mt-16">
+          <table class="compare-table">
+            <thead>
+              <tr>
+                <th>Aspek</th>
+                <th>VLOOKUP (Vertical)</th>
+                <th>HLOOKUP (Horizontal)</th>
+                <th>Alternatif Modern (INDEX+MATCH / XLOOKUP)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Arah Pencarian</strong></td>
+                <td>⬇ Vertikal (dari atas ke bawah di kolom pertama)</td>
+                <td>➡ Horizontal (dari kiri ke kanan di baris pertama)</td>
+                <td>↕ ↔ Fleksibel ke segala arah (kiri, kanan, atas, bawah)</td>
+              </tr>
+              <tr>
+                <td><strong>Letak Kunci Wajib</strong></td>
+                <td>Kolom paling kiri dari <code>table_array</code></td>
+                <td>Baris paling atas dari <code>table_array</code></td>
+                <td>Bebas di kolom/baris mana saja</td>
+              </tr>
+              <tr>
+                <td><strong>Argumen ke-3</strong></td>
+                <td><code>col_index_num</code> (Nomor Kolom)</td>
+                <td><code>row_index_num</code> (Nomor Baris)</td>
+                <td>Langsung menunjuk rentang hasil (<code>return_array</code>)</td>
+              </tr>
+              <tr>
+                <td><strong>Contoh Kasus Terbaik</strong></td>
+                <td>Daftar karyawan, katalog barang, daftar nilai siswa</td>
+                <td>Tabel tarif per bulan (Jan–Des), diskon grosir mendatar</td>
+                <td>Laporan dinamis yang sering disisipi kolom baru</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================
+         MODULE 4: PIVOT TABLE — FLAGSHIP INTERACTIVE BUILDER
+         =================================================================== -->
+    <section id="view-pivot" class="module-view">
+      <div class="section-header">
+        <div>
+          <div class="eyebrow">Modul 4 • Fokus Utama #3</div>
+          <h2>Pivot Table — Ringkasan &amp; Analisis Data Instan Tanpa Rumus Manual</h2>
+          <p>
+            <strong>Tujuan:</strong> Mengubah puluhan hingga ratusan ribu baris data mentah menjadi laporan ringkas yang dapat diputar-putar (<em>pivot</em>) sudut pandangnya hanya dengan menggeser kolom.
+            <strong>Manfaat:</strong> Menjawab pertanyaan bisnis ("Wilayah mana paling untung?", "Tren kategori per bulan?") dalam 10 detik tanpa menulis satu pun rumus <code>SUMIFS</code>!
+          </p>
+        </div>
+        <span class="pill-tag pill-green">⚡ Drag &amp; Drop atau Klik Cepat</span>
+      </div>
+
+      <!-- Beginner Zero-to-Hero Guide for Pivot Table -->
+      <div class="beginner-guide">
+        <div class="beginner-guide-head">
+          <div>
+            <span class="pill-tag pill-green">🐣 Penjelasan Dari Nol (Untuk Pemula yang Belum Pernah Pakai Excel)</span>
+            <h3 class="mt-12" style="font-size:1.25rem;">Bayangkan Kamu Punya 500 Struk Belanja Tercampur Aduk di Meja!</h3>
+          </div>
+          <span class="pill-tag pill-amber">Tanpa Menulis 1 Rumus Pun!</span>
+        </div>
+
+        <div class="analogy-box">
+          <h4>🧾 Analogi Sehari-hari: Apa Itu Pivot Table &amp; Kenapa Namanya "Pivot"?</h4>
+          <p>
+            Bayangkan kamu punya tabel berisi <strong>ratusan catatan transaksi harian</strong> (campur aduk antara Jakarta, Bandung, Surabaya, Medan; campur antara Laptop, Mouse, Kursi; campur antara Online &amp; Offline).
+            Lalu bosmu bertanya: <em>"Total penjualan per kota berapa? Kalau dipecah per bulan dan kategori barang gimana?"</em>
+            Kalau dihitung manual pakai kalkulator, bisa makan waktu berjam-jam!
+          </p>
+          <p>
+            <strong>Pivot Table adalah "mesin sortir &amp; rangkuman otomatis"</strong> di Excel. Kata <strong>Pivot</strong> artinya <em>berputar pada poros</em> (seperti gerakan pivot di basket):
+            data mentahmu tetap utuh dan <strong>tidak pernah rusak</strong>, tetapi kamu bisa <strong>memutar-mutar sudut pandang laporannya dalam 2 detik</strong> hanya dengan menggeser nama kolom ke <strong>4 kotak ajaib</strong> di bawah ini!
+          </p>
+        </div>
+
+        <h4 class="mt-16" style="font-size:0.96rem;">📦 Memahami 4 Kotak Ajaib Pivot Table (Cukup Ingat Tugas Masing-Masing!):</h4>
+        <div class="qa-grid-4">
+          <div class="qa-card c-green">
+            <div class="qa-q">Kotak 1 • ▤ ROWS</div>
+            <h4>Daftar ke Bawah (Baris)</h4>
+            <p>Tanya pada diri sendiri: <em>"Mau dikelompokkan berdasarkan apa ke bawah?"</em><br/>Contoh: masukkan <strong>Wilayah</strong> → muncul daftar Bandung, Jakarta, Medan, Surabaya tersusun ke bawah.</p>
+          </div>
+          <div class="qa-card c-violet">
+            <div class="qa-q">Kotak 2 • ▥ COLUMNS</div>
+            <h4>Bandingkan ke Samping (Kolom)</h4>
+            <p><em>"Mau dibandingkan antar apa ke samping?"</em> (Opsional)<br/>Contoh: masukkan <strong>Bulan</strong> → muncul kolom Jan, Feb, Mar berjejer ke samping membentuk tabel silang!</p>
+          </div>
+          <div class="qa-card c-blue">
+            <div class="qa-q">Kotak 3 • Σ VALUES</div>
+            <h4>Angka yang Dihitung (Nilai)</h4>
+            <p><em>"Angka apa yang mau dijumlahkan/dirata-rata?"</em><br/>Masukkan kolom <strong>angka</strong> seperti <strong>Pendapatan</strong>, <strong>Profit</strong>, atau <strong>Qty</strong>. Bisa pilih <code>SUM</code>, <code>AVG</code>, <code>COUNT</code>, <code>MAX</code>, <code>MIN</code>, hingga <code>% Total</code>!</p>
+          </div>
+          <div class="qa-card c-amber">
+            <div class="qa-q">Kotak 4 • ▽ FILTERS &amp; SLICER</div>
+            <h4>Penyaring Laporan</h4>
+            <p><em>"Mau fokus lihat bagian tertentu saja?"</em><br/>Gunakan <strong>Filters</strong> atau tombol <strong>Slicer</strong> (misal klik <code>Jakarta</code> + <code>Online</code>) untuk menyaring tabel &amp; grafik seketika.</p>
+          </div>
+        </div>
+
+        <div class="trick-banner">
+          <div style="font-size:1.3rem;">🛡️</div>
+          <div>
+            <strong>2 Fakta Penting Agar Pemula Tidak Takut Mencoba Pivot Table:</strong><br/>
+            1) <strong>Aman 100%!</strong> Menggeser atau menghapus kolom di Pivot Table <em>sama sekali tidak menghapus data mentah</em>.<br/>
+            2) <strong>Ingat tombol Refresh:</strong> Jika data mentah ditambah transaksi baru, klik <strong>Refresh</strong> agar Pivot Table ikut terbarui — coba buktikan sendiri di tab <strong>Data Mentah</strong> pada simulator di bawah!
+          </div>
+        </div>
+      </div>
+
+      <!-- 4 Golden Rules of Clean Data + 1-Click Presets -->
+      <div class="card mb-12">
+        <div class="flex-between">
+          <div>
+            <h3>🎬 Skenario Demo Cepat (1-Klik Langsung Terlihat Hasilnya)</h3>
+            <p class="text-muted">Cocok untuk presentasi live! Klik salah satu skenario atau susun sendiri di panel <strong>PivotTable Fields</strong> sebelah kanan.</p>
+          </div>
+          <div class="flex-gap" id="pivotPresets">
+            <button class="btn btn-primary btn-sm" data-preset="wilayah">1. Omzet per Wilayah</button>
+            <button class="btn btn-secondary btn-sm" data-preset="matrix">2. Matriks Kategori × Bulan</button>
+            <button class="btn btn-secondary btn-sm" data-preset="sales">3. Performa Salesperson</button>
+            <button class="btn btn-secondary btn-sm" data-preset="channel">4. Profit Wilayah × Channel</button>
+            <button class="btn btn-secondary btn-sm" data-preset="reset">↺ Kosongkan</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Main Pivot Workspace -->
+      <div class="pivot-workspace">
+        <!-- Left: Pivot Output + Slicers + Chart OR Raw Data -->
+        <div>
+          <div class="flex-between mb-12">
+            <div class="tab-bar" style="margin-bottom:0;">
+              <button class="tab-btn active" id="tabPivotResult">📊 Hasil Pivot Table &amp; Grafik</button>
+              <button class="tab-btn" id="tabPivotRaw">📋 Data Mentah (<span id="rawRowCount">24</span> Transaksi)</button>
+            </div>
+            <div class="flex-gap">
+              <span class="pill-tag pill-amber" id="pivotDirtyBadge" style="display:none;">⚠ Data mentah berubah — klik Refresh!</span>
+              <button class="btn btn-secondary btn-sm" id="btnRefreshPivot">🔄 Refresh Pivot</button>
+            </div>
+          </div>
+
+          <!-- Panel A: Pivot Result + Slicers + Chart -->
+          <div id="pivotResultPane">
+            <!-- Report Filter Bar (if any field placed in Filters zone) -->
+            <div id="pivotFilterBar" class="flex-gap mb-12" style="display:none;"></div>
+
+            <!-- Interactive Slicers -->
+            <div class="slicer-bar">
+              <div class="slicer-box">
+                <div class="slicer-head">
+                  <span>🎛️ Slicer: Wilayah</span>
+                  <button class="fq-btn" id="clearSlicerWilayah">Semua</button>
+                </div>
+                <div class="slicer-btns" id="slicerWilayah"></div>
+              </div>
+              <div class="slicer-box">
+                <div class="slicer-head">
+                  <span>🎛️ Slicer: Channel</span>
+                  <button class="fq-btn" id="clearSlicerChannel">Semua</button>
+                </div>
+                <div class="slicer-btns" id="slicerChannel"></div>
+              </div>
+            </div>
+
+            <!-- Authentic Excel Pivot Output -->
+            <div class="excel-window">
+              <div class="excel-titlebar">
+                <div class="dots"><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>
+                <span>PivotTable1 — Analisis_Penjualan_2026.xlsx</span>
+                <span id="pivotSummaryCount">24 dari 24 baris dihitung</span>
+              </div>
+              <div class="sheet-scroll">
+                <table class="sheet-table pivot-table" id="pivotOutputTable"></table>
+              </div>
+            </div>
+
+            <!-- Dynamic Pivot Chart -->
+            <div class="pivot-chart-card">
+              <div class="flex-between">
+                <div>
+                  <h4 id="pivotChartTitle">📈 PivotChart Otomatis</h4>
+                  <p class="text-muted" id="pivotChartSub">Grafik otomatis mengikuti susunan Rows, Values, dan Slicer Anda.</p>
+                </div>
+                <span class="pill-tag pill-green" id="pivotChartMetric">SUM Pendapatan</span>
+              </div>
+              <div class="chart-bars" id="pivotChartBars"></div>
+            </div>
+          </div>
+
+          <!-- Panel B: Raw Data Table (Editable + Add New Transaction) -->
+          <div id="pivotRawPane" style="display:none;">
+            <div class="excel-window">
+              <div class="excel-titlebar">
+                <div class="dots"><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>
+                <span>Data_Transaksi_Mentah (Format Tabular Rapi)</span>
+                <span>Tambahkan baris di bawah → lalu Refresh Pivot!</span>
+              </div>
+              <div class="sheet-scroll" style="max-height:380px; overflow-y:auto;">
+                <table class="sheet-table" id="pivotRawTable"></table>
+              </div>
+              <form id="addTxForm" class="inline-form">
+                <div>
+                  <label>Bulan</label>
+                  <select name="Bulan">
+                    <option>Jan</option><option>Feb</option><option selected>Mar</option><option>Apr</option>
+                  </select>
+                </div>
+                <div>
+                  <label>Wilayah</label>
+                  <select name="Wilayah">
+                    <option>Jakarta</option><option>Bandung</option><option>Surabaya</option><option>Medan</option>
+                  </select>
+                </div>
+                <div>
+                  <label>Kategori</label>
+                  <select name="Kategori">
+                    <option>Elektronik</option><option>Aksesoris</option><option>Furnitur</option>
+                  </select>
+                </div>
+                <div>
+                  <label>Sales</label>
+                  <select name="Sales">
+                    <option>Rina</option><option>Budi</option><option>Sari</option><option>Dimas</option>
+                  </select>
+                </div>
+                <div>
+                  <label>Channel</label>
+                  <select name="Channel">
+                    <option>Online</option><option>Offline</option>
+                  </select>
+                </div>
+                <div>
+                  <label>Qty</label>
+                  <input type="number" name="Qty" value="5" min="1" required />
+                </div>
+                <div>
+                  <label>Pendapatan (Rp)</label>
+                  <input type="number" name="Pendapatan" value="25000000" step="500000" min="0" required />
+                </div>
+                <div>
+                  <label>Profit (Rp)</label>
+                  <input type="number" name="Profit" value="5000000" step="100000" min="0" required />
+                </div>
+                <div>
+                  <button type="submit" class="btn btn-primary btn-sm" style="width:100%;">+ Tambah</button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right: Authentic Excel PivotTable Fields Panel -->
+        <aside class="pivot-fields-panel">
+          <div class="pivot-panel-head">
+            <h3>PivotTable Fields</h3>
+            <span style="font-size:0.74rem; color:#86efac;">Drag / Klik R C V F</span>
+          </div>
+          <div class="pivot-panel-body">
+            <div>
+              <div style="font-size:0.76rem; font-weight:700; color:var(--text-muted); margin-bottom:7px;">
+                Daftar Kolom Data (Seret ke 4 kotak di bawah atau klik tombol cepat):
+              </div>
+              <div class="field-pool" id="pivotFieldPool"></div>
+            </div>
+
+            <div class="drop-zones-grid">
+              <div class="drop-zone" data-zone="filters">
+                <div class="drop-zone-title"><span>▽ Filters</span><span class="pill-tag pill-amber" style="padding:1px 6px;">F</span></div>
+                <div class="zone-items" id="zone-filters"></div>
+              </div>
+              <div class="drop-zone" data-zone="columns">
+                <div class="drop-zone-title"><span>▥ Columns</span><span class="pill-tag pill-violet" style="padding:1px 6px;">C</span></div>
+                <div class="zone-items" id="zone-columns"></div>
+              </div>
+              <div class="drop-zone" data-zone="rows">
+                <div class="drop-zone-title"><span>▤ Rows</span><span class="pill-tag pill-green" style="padding:1px 6px;">R</span></div>
+                <div class="zone-items" id="zone-rows"></div>
+              </div>
+              <div class="drop-zone" data-zone="values">
+                <div class="drop-zone-title"><span>Σ Values</span><span class="pill-tag pill-blue" style="padding:1px 6px;">V</span></div>
+                <div class="zone-items" id="zone-values"></div>
+              </div>
+            </div>
+          </div>
+        </aside>
+      </div>
+
+      <!-- Pedagogical Guide: Syarat Data Rapi & Langkah di Excel Asli -->
+      <div class="section-block grid-2">
+        <div class="card">
+          <h3>✅ 4 Syarat Data Rapi Sebelum Membuat Pivot Table</h3>
+          <ul class="goal-list">
+            <li><span class="goal-check">1</span><span><strong>Format Tabular:</strong> Setiap kolom punya 1 judul header unik di baris paling atas, dan setiap baris mewakili 1 catatan transaksi.</span></li>
+            <li><span class="goal-check">2</span><span><strong>Hindari Merge Cells:</strong> Sel yang digabung (<em>Merge &amp; Center</em>) merusak struktur tabel saat dibaca Pivot Table.</span></li>
+            <li><span class="goal-check">3</span><span><strong>Tidak Ada Baris/Kolom Kosong Total:</strong> Pastikan tidak ada baris pemisah kosong di tengah-tengah dataset.</span></li>
+            <li><span class="goal-check">4</span><span><strong>Format Jadi Excel Table (<code>Ctrl + T</code>):</strong> Tips pro! Mengubah data mentah menjadi Table membuat baris baru otomatis terbaca saat klik <em>Refresh</em>.</span></li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>🧭 Cara Mempraktikkannya di Microsoft Excel Asli</h3>
+          <ul class="goal-list">
+            <li><span class="goal-check">1</span><span>Klik salah satu sel di dalam tabel data mentah Anda.</span></li>
+            <li><span class="goal-check">2</span><span>Buka tab ribbon <strong>Insert → PivotTable</strong>, pilih <em>New Worksheet</em>, lalu klik OK.</span></li>
+            <li><span class="goal-check">3</span><span>Susun kolom pada panel <strong>PivotTable Fields</strong>: masukkan kategori ke <em>Rows/Columns</em> dan angka ke <em>Values</em>.</span></li>
+            <li><span class="goal-check">4</span><span>Untuk mengubah SUM menjadi Average/Count, klik field di <em>Values</em> → <strong>Value Field Settings</strong>.</span></li>
+            <li><span class="goal-check">5</span><span>Tambahkan tombol filter interaktif lewat tab <strong>PivotTable Analyze → Insert Slicer</strong>.</span></li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================
+         MODULE 5: LATIHAN TULIS RUMUS & KUIS PEMAHAMAN
+         =================================================================== -->
+    <section id="view-latihan" class="module-view">
+      <div class="section-header">
+        <div>
+          <div class="eyebrow">Modul 5 • Evaluasi &amp; Praktik Mandiri</div>
+          <h2>Lab Tantangan Rumus &amp; Kuis Pemahaman</h2>
+          <p>
+            Uji kemampuan Anda menulis rumus Excel sungguhan! Validator pintar menerima pemisah koma (<code>,</code>) maupun titik koma (<code>;</code>) serta huruf besar/kecil.
+          </p>
+        </div>
+        <span class="pill-tag pill-green" id="challengeScoreBadge">Skor Tantangan: 0 / 5</span>
+      </div>
+
+      <!-- Interactive Formula Challenges -->
+      <div class="challenge-card">
+        <div class="challenge-progress" id="challengeNav"></div>
+
+        <div class="grid-2" style="align-items:start;">
+          <div>
+            <span class="pill-tag pill-blue" id="chBadge">VLOOKUP Exact</span>
+            <h3 class="mt-12" id="chTitle">Judul Tantangan</h3>
+            <p class="mt-12" style="color:var(--text-secondary);" id="chPrompt"></p>
+
+            <div class="excel-window mt-16">
+              <div class="excel-titlebar" style="background:#14221b;">
+                <span>Tulis Rumus Jawaban Anda di Bar fx</span>
+                <span id="chTargetLabel">Target Sel: G2</span>
+              </div>
+              <div class="excel-formulabar">
+                <div class="excel-namebox" id="chNameBox">G2</div>
+                <div class="excel-fx">fx</div>
+                <input type="text" id="chFormulaInput" class="formula-input" placeholder="Ketik rumus diawali tanda = ..." />
+              </div>
+            </div>
+
+            <div class="flex-gap mt-12">
+              <button class="btn btn-primary btn-sm" id="btnCheckChallenge">✔ Periksa Rumus</button>
+              <button class="btn btn-secondary btn-sm" id="btnHintChallenge">💡 Petunjuk</button>
+              <button class="btn btn-secondary btn-sm" id="btnSolveChallenge">👁️ Contoh Jawaban</button>
+            </div>
+
+            <div class="feedback-box" id="chFeedback"></div>
+          </div>
+
+          <div>
+            <div class="excel-window">
+              <div class="excel-titlebar">
+                <span>Tabel Referensi Soal</span>
+                <span id="chLookupIndicator">F2 = PRD-004</span>
+              </div>
+              <div class="sheet-scroll">
+                <table class="sheet-table" id="chTable"></table>
+              </div>
+            </div>
+            <div class="result-banner mt-12" style="padding:10px 14px;">
+              <div class="lbl">Target Nilai Output yang Diharapkan</div>
+              <div class="val" style="font-size:1.15rem;" id="chExpectedDisplay">Rp 1.350.000</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Conceptual Quiz -->
+      <div class="section-block card">
+        <div class="flex-between mb-12">
+          <div>
+            <h3>📝 Kuis Cepat Pemahaman Konsep (6 Soal)</h3>
+            <p class="text-muted">Pilih jawaban terbaik untuk menguji pemahaman VLOOKUP, HLOOKUP, Referensi Absolut, dan Pivot Table.</p>
+          </div>
+          <div class="flex-gap">
+            <span class="pill-tag pill-blue" id="quizScoreBadge">Skor Kuis: 0 / 6</span>
+            <button class="btn btn-secondary btn-sm" id="btnResetQuiz">↺ Ulangi Kuis</button>
+          </div>
+        </div>
+        <div class="grid-2" id="quizContainer"></div>
+      </div>
+    </section>
+
+    <footer class="site-footer">
+      <div><strong>ExcelLab Interaktif</strong> — Materi Pembelajaran &amp; Simulator Excel (Fungsi Dasar, VLOOKUP, HLOOKUP, Pivot Table).</div>
+      <div>Tips Presentasi: Gunakan tombol <strong>Mode Demo</strong> dan toggle <strong>Pemisah (<code>,</code> / <code>;</code>)</strong> di kanan atas.</div>
+    </footer>
+  </main>
+
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

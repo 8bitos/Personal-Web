@@ -2142,13 +2142,24 @@ body:hover #cursor-glow {
 /* Panel container */
 .phone-panel {
     position: fixed;
-    bottom: 28px;
-    right: 28px;
+    bottom: 20px;
+    right: 16px;
     z-index: 9500;
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 10px;
     align-items: center;
+}
+
+@media (min-width: 769px) {
+    .tablet-viewport {
+        padding-right: 88px !important;
+    }
+    .phone-panel .pc-trigger,
+    .phone-panel .phone-trigger {
+        width: 46px;
+        height: 46px;
+    }
 }
 
 /* ── Cozy PC Trigger ── */
