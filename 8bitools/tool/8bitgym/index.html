@@ -58,17 +58,22 @@
           </div>
         </div>
 
+        <div id="launchPad"></div>
+        <div class="quick-links">
+          <button id="freeSession" class="btn btn-secondary"></button>
+          <button id="startEmptyWorkoutBtn" class="btn btn-secondary"></button>
+        </div>
+        <div id="playerCard"></div>
+        <div id="progressPanel">
         <div class="card af-rings-card">
           <div id="activityRingsBody" class="af-rings-body"></div>
           <p class="muted" id="heroDesc" style="margin:0" data-i18n="heroNoSession">Belum ada sesi tercatat</p>
-          <button id="startEmptyWorkoutBtn" class="btn btn-primary btn-block" data-i18n="startEmptyBtn">
-            Mulai Workout
-          </button>
         </div>
 
         <div id="dashboardKpiGrid" class="bento-kpi-grid"></div>
         <div id="weeklyVolumeCard" class="card weekly-card"></div>
         <div id="muscleFocusCard" class="card af-donut-card"></div>
+        </div>
 
         <div class="section-header">
           <h3 data-i18n="routinesHeading">Routines / Template</h3>
@@ -85,6 +90,7 @@
         <div class="stats-grid" id="summaryCards"></div>
         <div id="monthlyReportCard" class="card" style="margin-bottom:14px"></div>
         <div id="calendarCard" class="card" style="margin-bottom:14px"></div>
+        <div id="recovery" class="card"></div>
         <div id="muscleDistCard" class="card" style="margin-bottom:14px"></div>
         <div class="section-header">
           <h3 data-i18n="historyHeading">Riwayat Workout</h3>
@@ -98,7 +104,7 @@
         <div class="section-header" style="margin-top:4px">
           <div style="display:flex;align-items:center;gap:8px;min-width:0">
             <h3 data-i18n="exercisesHeading">Daftar Latihan & Progress</h3>
-            <span id="exercisesCountBadge" class="badge">510</span>
+            <span id="exercisesCountBadge" class="badge">…</span>
           </div>
           <div style="display:flex;gap:6px;flex-shrink:0">
             <button id="newExerciseBtn" class="btn btn-secondary btn-sm" data-i18n="customExBtn">+ Custom</button>
@@ -111,6 +117,7 @@
               <option value="all">Semua Alat</option>
             </select>
           </div>
+          <label class="motion-filter"><input type="checkbox" id="only3d"><span id="only3dLabel"></span></label>
           <div id="muscleChipsBar" class="chip-scroll"></div>
           <div id="subMuscleChipsBar" class="chip-scroll sub-chip-scroll hidden"></div>
           <select id="muscleFilterSelect" class="input select-sm hidden" aria-hidden="true" tabindex="-1">
@@ -230,7 +237,12 @@
   <script type="module" src="./firebase-sync.js"></script>
   <script src="./i18n.js"></script>
   <script src="./exercises-data.js"></script>
+  <script src="./exercise-map.js"></script>
+  <script src="./exercise-library.js"></script>
   <script src="./exercise-animator.js"></script>
+  <script src="./exercise-cues.js"></script>
+  <script src="./exercise-media.js"></script>
+  <script src="./training.js"></script>
   <script src="./app.js"></script>
 </body>
 </html>

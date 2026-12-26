@@ -2277,3 +2277,121 @@ textarea::placeholder,
   color: var(--text);
 }
 
+
+/* Workout launch and weekly progress */
+#launchPad, #playerCard {
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 18px;
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+#launchPad {
+  background: radial-gradient(circle at 95% 0, #4389ff40, transparent 68%), linear-gradient(120deg,#101e3b,#11254c);
+  color: #fff;
+  border-color: #345183;
+}
+.quest-label { color: #95c6ff; font: bold 11px monospace; letter-spacing: .09em; text-transform: uppercase }
+#launchPad h3 { font-size: 1.32rem; line-height: 1.22; margin: 12px 0 6px; letter-spacing: -.025em }
+#launchPad p { margin: 0 0 18px; color: #c3d8fa; font-size: .85rem }
+#launchPad button { background: #3973eb; min-height: 46px; border-radius: 10px }
+#launchPad button span { margin-left: 8px; font-size: 1.12rem }
+.quick-links { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0 16px }
+.quick-links button { font-size: .82rem; min-height: 42px; padding: 6px; white-space: normal }
+#playerCard, #recovery { margin-bottom: 16px; font-size: .85rem }
+.player-top { display: flex; align-items: center; gap: 14px }
+.pixel-hero { width: 56px; background: #203456; border-radius: 10px; padding: 5px }
+.player-top > div { flex: 1 }
+.player-top small { float: right; color: var(--badge-text); font-weight: 700 }
+.player-top span, #playerCard summary, .advanced summary { color: var(--muted); font-size: .78rem }
+.player-top progress { display: block; width: 100%; height: 8px; border: 0; margin: 7px 0; border-radius: 4px; overflow: hidden; background: var(--border); accent-color: var(--primary) }
+.player-top progress::-webkit-progress-bar { background: var(--border) }
+.player-top progress::-webkit-progress-value { background: var(--primary) }
+.quest-line { display:flex; justify-content: space-between; gap: 6px; margin: 18px 0 8px; font-size:.79rem }
+.quest-meter { display: flex; gap: 4px; margin-bottom: 12px }
+.quest-meter i { flex:1; height: 6px; background: var(--border); border-radius: 2px }
+.quest-meter .won { background: #1eb799 }
+#playerCard summary, .advanced summary { cursor: pointer; padding: 5px 0 }
+.badge-shelf { display: grid; grid-template-columns: repeat(3,1fr); gap: 6px; margin: 12px 0; text-align:center; font-size:.74rem }
+.badge-shelf svg { display: block; width: 26px; margin: 0 auto 8px }
+.locked svg { opacity: .5; filter: grayscale(1) }
+.pr-pop { animation: pixel-pop .6s steps(5) }
+.modal .pixel-cup { width: 26px }
+.xp-earned { color: var(--badge-text) }
+@keyframes pixel-pop { 0% { transform: scale(.86); opacity:.3 } 65% { transform: scale(1.03) } 100% { transform:scale(1) } }
+@media (prefers-reduced-motion: reduce) { .pr-pop { animation:none } }
+.muscle-map { display:grid; grid-template-columns: 1fr 1fr; gap: 6px }
+.muscle-map div { border-radius: 6px; padding: 9px; font-size: .77rem; background: var(--fill-subtle); border-left: 4px solid var(--border) }
+.muscle-map b { display:block; margin-top:4px }
+.muscle-map [data-age=recent] { background: #3989f633; border-color: var(--primary) }
+.muscle-map [data-age=mid] { background: #3989f615; border-color: #3989f680 }
+.cal-key { display:flex; justify-content:center; gap: 8px; align-items:center; margin-top:12px; font-size: .72rem; color: var(--muted) }
+.cal-key i { width:10px; height:10px; border-radius:2px }
+.cal-day.active-day[data-load="1"], .cal-key i:first-child { background: var(--badge-bg); color: var(--text) }
+.cal-day.active-day[data-load="2"], .cal-key i:nth-child(2) { background: #3989f655; color: var(--text) }
+.cal-day.active-day[data-load="3"], .cal-key i:last-child { background: #255ec7; color:white }
+.advanced { margin: 2px 0 8px }
+.advanced .ex-tools-row { margin: 6px 0; flex-wrap: wrap }
+.adjust { display:flex; align-items:center; gap:5px; flex-wrap:wrap; font-size:.76rem; color:var(--muted) }
+.adjust:not(:empty) { margin: 8px 0 12px }
+.adjust span { margin-right: auto }
+.adjust button { background:var(--surface-2); color:var(--text); border:1px solid var(--border); border-radius:8px; padding: 8px; min-height:36px; font:inherit; font-weight:600; cursor:pointer }
+.target-hint { font-size:.78rem; color:var(--badge-text); margin: 4px 0 10px }
+.check-btn { width:44px; height:44px }
+.sets-table td { padding: 3px 2px }
+.set-input { min-width: 0; height: 40px }
+.prev-cell { max-width: 78px; white-space:normal; overflow-wrap:anywhere }
+@media (max-width: 380px) {
+  .sheet-body { padding: 9px }
+  .exercise-block { padding: 10px }
+  .sets-table th { padding-inline: 1px }
+  .adjust button { padding-inline: 6px }
+}
+.sheet-footer > .rest-pill {
+  position: static; width:100%; transform:none; max-width:none; padding:6px 9px;
+  box-shadow:none; flex-wrap:wrap; gap:4px;
+}
+.app-shell:has(.minimized-bar:not(.hidden)) .rest-pill { bottom:calc(138px + var(--safe-bottom)) }
+.app-shell:has(.minimized-bar:not(.hidden)) .main-content { padding-bottom: 154px }
+
+/* Exercise reference */
+.ex-thumb.library-icon { display:grid; place-items:center; background:var(--badge-bg); color:var(--badge-text); border-radius:10px; flex-shrink:0 }
+.library-icon .g-icon { font-size:21px }
+.mode-tabs { display:flex; gap:4px; flex-wrap:wrap; background:var(--fill-subtle); border-radius:10px; padding:4px }
+.mode-tabs button { flex:1; min-height:34px; padding:4px 7px; white-space:nowrap }
+.pose-frames, .local-preview { display:flex; gap:6px; align-items:stretch; justify-content:center }
+.pose-frames { color:#bed0e8; padding:10px 6px; border-radius:12px; background:#0d192b; min-height:165px }
+.pose-frames figure { margin:0; min-width:0; flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; background:radial-gradient(ellipse,#172e4f,transparent 72%) }
+.pose-frames figure + figure { border-left:1px solid #273653 }
+.pose-frames svg { width:100%; height:150px }
+.pose-frames figcaption, .visual-status { font:600 .72rem system-ui; text-align:center }
+.visual-status { color:var(--muted) }
+.target-muscles { display:grid; gap:8px; grid-template-columns:1fr 1fr }
+.target-muscles div { padding:12px; background:var(--badge-bg); border-radius:10px; border-left:3px solid var(--primary) }
+.target-muscles div + div { border-color:var(--ring-stand); background:var(--fill-subtle) }
+.target-muscles small { color:var(--muted); display:block; margin-bottom:5px }
+.target-muscles b,.cue-block,.demo-history,.related,.user-media { font-size:.85rem; line-height:1.5; overflow-wrap:anywhere }
+.cue-block p,.demo-history p { color:var(--muted); margin:3px 0 9px }
+.guide-source summary,.related summary { cursor:pointer; padding:8px 0; font-weight:600 }
+.demo-source { color:var(--badge-text); text-decoration:underline; display:inline-block; margin-top:8px }
+.related button { margin:4px 0; width:100%; white-space:normal }
+.local-preview>* { width:0; flex:1; max-height:340px; object-fit:contain; border-radius:8px }
+.user-media { background:var(--fill-subtle); padding:12px; border-radius:10px }
+.user-media input { display:block; width:100%; margin:10px 0 }
+.user-media small { display:block; color:var(--muted) }
+.demo-cam-overlay { flex-wrap:wrap; gap:4px }
+.demo-cam-hint { max-width:100%; overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
+#modalContent:has(.mode-tabs) { overscroll-behavior:contain }
+#modalContent:has(.mode-tabs) .modal-header { align-items:flex-start; overflow-wrap:anywhere }
+#modalContent:has(.mode-tabs) .modal-header button { flex-shrink:0 }
+@media(max-width:420px){
+  #exercisesList .list-card-top { flex-wrap:wrap }
+  #exercisesList .list-card-top > div:last-child { margin-left:auto }
+  #exercisesList .list-card-title { white-space:normal }
+  .mode-tabs button { font-size:.73rem; padding-inline:5px }
+}
+
+.motion-filter { display:flex; align-items:center; gap:6px; color:var(--muted); cursor:pointer; font-size:.8rem; min-height:28px }
+.motion-filter input { accent-color:var(--primary); width:17px; height:17px }
+.ex-thumb.pose-thumb { display:inline-flex; flex-shrink:0; background:#122139; border-radius:8px; padding:2px }
+.pose-thumb svg { width:100%;height:100% }

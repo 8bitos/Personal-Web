@@ -1,0 +1,59 @@
+<!doctype html><html lang="en"><meta charset="utf-8">
+<title>8BitGym · Motion review</title>
+<style>
+body{background:#0d1726;color:white;font:12px system-ui;margin:8px}
+main{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}
+article{background:#13213b;overflow:hidden;text-align:center}
+figure{display:flex;margin:0}
+svg,canvas{width:50%;height:102px;object-fit:contain}
+header{display:flex;gap:8px;align-items:center;margin:5px}
+#stage{position:fixed;left:-500px;width:180px;height:180px}
+</style>
+<header><button id="prev">Previous</button><button id="next">Next</button>
+<button id="render">Render WebGL</button><b id="page"></b></header>
+<main></main><div id="stage"></div>
+<script src="../exercises-data.js"></script><script src="../exercise-library.js"></script>
+<script src="../exercise-map.js"></script><script src="../exercise-animator.js"></script>
+<script src="../three.min.js"></script><script src="../exercise-3d.js"></script>
+<script>
+const exercises=IRONLOG_CATALOG.EXERCISES.filter(IRONLOG_ANIMATOR.getPattern);
+const main=document.querySelector('main'),stage=document.querySelector('#stage');
+let offset=0;
+function show(start){
+  offset=Math.min(Math.max(0,start),Math.floor((exercises.length-1)/30)*30);
+  main.replaceChildren();
+  document.querySelector('#page').textContent=(offset+1)+'–'+Math.min(offset+30,exercises.length)+' / '+exercises.length;
+  exercises.slice(offset,offset+30).forEach((ex,i)=>{
+    const k=IRONLOG_ANIMATOR.getPattern(ex);
+    const phases=IRONLOG_3D.cyclic.has(k)?(k==='jumping_jack'?[0,.5]:[.25,.75]):[0,1];
+    const el=document.createElement('article');
+    el.innerHTML='<figure>'+phases.map(p=>IRONLOG_3D.diagram(ex,p)).join('')+'</figure>';
+    el.append((offset+i+1)+' '+ex.name);
+    main.append(el);
+  });
+}
+document.querySelector('#prev').onclick=()=>show(offset-30);
+document.querySelector('#next').onclick=()=>show(offset+30);
+document.querySelector('#render').onclick=async()=>{
+  const start=offset;
+  for(const [i,fig] of [...main.querySelectorAll('figure')].entries()){
+    if(!fig.isConnected)break;
+    const ex=exercises[start+i],k=IRONLOG_ANIMATOR.getPattern(ex);
+    try {
+      IRONLOG_3D.mount(stage,ex);
+      const source=stage.querySelector('canvas');
+      fig.replaceChildren();
+      for(const ph of IRONLOG_3D.cyclic.has(k)?(k==='jumping_jack'?[0,.5]:[.25,.75]):[0,.5]){
+        IRONLOG_3D.setPhase(ph);
+        const canvas=document.createElement('canvas');
+        canvas.width=canvas.height=180;
+        canvas.getContext('2d').drawImage(source,0,0,180,180);
+        fig.append(canvas);
+      }
+    }catch(e){document.querySelector('#page').textContent=e.message;break}
+    finally{IRONLOG_3D.stop()}
+    await new Promise(requestAnimationFrame);
+  }
+};
+show(0);
+</script></html>
