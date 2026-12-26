@@ -2364,8 +2364,22 @@ textarea::placeholder,
 .pose-frames figure { margin:0; min-width:0; flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; background:radial-gradient(ellipse,#172e4f,transparent 72%) }
 .pose-frames figure + figure { border-left:1px solid #273653 }
 .pose-frames svg { width:100%; height:150px }
-.pose-frames figcaption, .visual-status { font:600 .72rem system-ui; text-align:center }
-.visual-status { color:var(--muted) }
+.pose-frames figcaption { font:600 .72rem system-ui; text-align:center }
+.animation-status {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  padding: 2px 6px;
+  border: 1px solid currentColor;
+  border-radius: 6px;
+  color: var(--muted);
+  font: 600 .72rem/1.3 system-ui;
+}
+.animation-status--verified { color: #86efac; }
+.animation-status--approximate { color: #fcd34d; }
+[data-theme="light"] .animation-status--verified { color: #166534; }
+[data-theme="light"] .animation-status--approximate { color: #854d0e; }
+.animation-status-note { color: var(--muted); font-size: .8rem; margin: 4px 0 8px; }
 .target-muscles { display:grid; gap:8px; grid-template-columns:1fr 1fr }
 .target-muscles div { padding:12px; background:var(--badge-bg); border-radius:10px; border-left:3px solid var(--primary) }
 .target-muscles div + div { border-color:var(--ring-stand); background:var(--fill-subtle) }

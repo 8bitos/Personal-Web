@@ -2652,6 +2652,20 @@
     return Boolean(demos.getPattern(ex.referenceId ? getExerciseById(ex.referenceId) : ex));
   }
 
+  function renderAnimationStatus(status) {
+    const labels = {
+      verified: ['✓', say('3D · Ditinjau visual', '3D · Visually reviewed')],
+      approximate: ['!', say('3D · Belum ditinjau', '3D · Not yet reviewed')],
+      missing: ['–', say('Belum ada animasi 3D', 'No 3D animation yet')],
+    };
+    const [icon, label] = labels[status];
+    return `<span class="animation-status animation-status--${status}"><span aria-hidden="true">${icon}</span> ${esc(label)}</span>`;
+  }
+
+  function exerciseAnimationStatus(ex) {
+    return demos.status(ex.referenceId ? getExerciseById(ex.referenceId) : ex);
+  }
+
   const thumbnailCache = new Map();
   function renderThumbHtml(ex, size = 50) {
     const ref = ex.referenceId ? getExerciseById(ex.referenceId) : ex;
@@ -2679,6 +2693,7 @@
 
   function renderExerciseCardHtml(ex) {
     const tax = getExTaxonomy(ex);
+    const status = exerciseAnimationStatus(ex);
     const secLabel = ex.secondary && ex.secondary.length ? ` (+${ex.secondary.map(tMuscle).join(', ')})` : '';
     return `
       <div class="list-card">
@@ -2690,11 +2705,12 @@
               <div class="ex-meta-row">
                 <span class="ex-sub-badge">${esc(tSubMuscle(tax.subMuscle))}</span>
                 <span class="muted">${esc(tBodyGroup(tax.muscleGroup))}${esc(secLabel)} • ${esc(tEquip(ex.equipment))}</span>
+                ${renderAnimationStatus(status)}
               </div>
             </div>
           </div>
           <div style="display:flex;gap:6px;flex-shrink:0">
-            <button class="btn btn-secondary btn-sm" data-demo-ex="${esc(ex.id)}" title="${esc(t('btnVisualTitle'))}" style="color:var(--accent)">${demos.status(ex)==='verified' ? '3D' : say('Detail','Details')}</button>
+            <button class="btn btn-secondary btn-sm" data-demo-ex="${esc(ex.id)}" title="${esc(t('btnVisualTitle'))}" style="color:var(--accent)">${status === 'verified' ? '3D' : say('Detail','Details')}</button>
             <button class="btn btn-ghost btn-sm" data-chart-ex="${esc(ex.id)}">${esc(t('btnProgress'))}</button>
           </div>
         </div>
@@ -3450,9 +3466,6 @@
       <summary>${say('Langkah gerakan','Instructions')} · EN</summary>${list(source)}</details>` : '';
     const refLink = dbItem ? `<a class="demo-source" target="_blank" rel="noopener noreferrer"
       href="https://github.com/yuhonas/free-exercise-db/tree/main/exercises/${encodeURIComponent(dbItem.id)}">${say('Foto dan sumber','Photos and source')} · ${esc(dbItem.name)} ↗</a>` : '';
-    const statusText = status==='verified' ? say('3D ditinjau','Reviewed 3D') :
-      status==='approximate' ? say('Ilustrasi 3D · perkiraan','3D illustration · approximate') :
-      say('Belum ada animasi 3D','No 3D animation yet');
     const reference = entry.referenceId ? `<p class="muted">${say('Referensi pilihan','Selected reference')} · ${esc(exMeta.name)}</p>` : '';
     let mode = status==='verified' && !window.matchMedia('(prefers-reduced-motion: reduce)').matches ? '3d' : pattern ? 'frames' : 'muscles';
     let demoSpeed = 1;
@@ -3531,10 +3544,10 @@
           <button class="btn btn-ghost btn-xs" id="modalCloseBtn">${esc(closeLabel)}</button>
         </div>
         ${reference}
-        <div class="chip-row">${buildMetaChips(dbItem)}</div>
+        <div class="chip-row">${renderAnimationStatus(status)}${buildMetaChips(dbItem)}</div>
+        ${status === 'approximate' ? `<p class="animation-status-note">${say('Gerakan 3D ini masih berupa ilustrasi perkiraan.', 'This 3D animation is an approximation.')}</p>` : ''}
         <div class="mode-tabs">${buttons}</div>
         ${stageHtml}
-        <div class="visual-status">${statusText}</div>
         ${pattern && mode==='3d' ? muscleBlock : ''}
         <section class="cue-block">
           ${tips.length ? `<strong>${say('Fokus gerakan','Movement cue')}</strong><p>${esc(tips[0])}</p>`:''}
@@ -3806,6 +3819,7 @@
               <div class="ex-meta-row" style="margin-top:2px">
                 <span class="ex-sub-badge">${esc(tSubMuscle(tax.subMuscle))}</span>
                 <span class="muted">${esc(tEquip(e.equipment))}</span>
+                ${renderAnimationStatus(exerciseAnimationStatus(e))}
               </div>
             </div>
           </div>
