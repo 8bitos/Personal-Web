@@ -79,3 +79,76 @@ test('offline worker includes each script loaded by the HTML',()=>{
     assert.ok(read('sw').includes("'./"+file+"'"),file);
   }
 });
+
+test('every 3D demo builds and updates the athlete, equipment and muscle colors',()=>{
+  // Keep real Three.js scene geometry. Only replace the browser and GPU interfaces.
+  const events = {addEventListener(){},removeEventListener(){}};
+  let scene;
+  class Renderer {
+    domElement = events;
+    shadowMap = {};
+    setPixelRatio(){}
+    setSize(){}
+    render(current){ scene=current; }
+    dispose(){}
+  }
+  const local = {...window,...events,THREE:{...window.THREE,WebGLRenderer:Renderer}};
+  vm.runInNewContext(read('exercise-3d'),{
+    window:local,performance,Event,console,requestAnimationFrame(){return 1},cancelAnimationFrame(){},
+    ResizeObserver:class {observe(){} disconnect(){}}
+  });
+  const demo=local.IRONLOG_3D;
+  const container={appendChild(){},clientWidth:360,clientHeight:320};
+  function colors(){
+    const values=[];
+    scene.traverse(obj=>{
+      const attr=obj.geometry?.attributes.color;
+      if(attr) values.push(attr.array.slice());
+    });
+    return values;
+  }
+  for(const ex of all.filter(getPattern)){
+    try {
+      demo.mount(container,ex);
+      demo.setPhase(.25);
+      if (['curl_bb','curl_db','preacher_curl','curl_cable','alternate_curl'].includes(getPattern(ex))) {
+        const reverse = /reverse/i.test(ex.name);
+        const hammer = /hammer/i.test(ex.name);
+        const hands = ['left-hand','right-hand'].map(name=>scene.getObjectByName(name));
+        const previous = hands.map(hand=>hand.quaternion.clone());
+        const axis = new window.THREE.Vector3();
+        // Sample both directions, including the point where the palm hint used
+        // to become parallel to the forearm and flip the weight.
+        for(let i=0;i<=100;i++){
+          demo.setPhase(i/100);
+          hands.forEach((hand,side)=>{
+            axis.set(1,0,0).applyQuaternion(hand.quaternion);
+            const label = ex.id+' at '+i+'% '+hand.name;
+            if (hammer) assert.ok(Math.abs(axis.x)<.01,label);
+            else assert.ok(axis.x*(reverse ? 1 : -1)>.999,label);
+            if(i) assert.ok(previous[side].angleTo(hand.quaternion)<.2,label);
+            previous[side].copy(hand.quaternion);
+          });
+        }
+        demo.setPhase(.25);
+      }
+      const on=colors();
+      demo.setHighlight(false);
+      demo.setPhase(.25);
+      const off=colors();
+      assert.ok(on.some((a,i)=>a.some((v,j)=>v!==off[i][j])),ex.id);
+      demo.setHighlight(true);
+      for(const phase of [0,.5,.75]){
+        demo.setPhase(phase);
+        scene.updateMatrixWorld();
+        scene.traverseVisible(obj=>{
+          assert.ok(obj.matrixWorld.elements.every(Number.isFinite),ex.id);
+          const attrs=obj.geometry?.attributes;
+          if(attrs?.color) assert.ok(attrs.position.array.every(Number.isFinite),ex.id);
+        });
+      }
+    } finally {
+      demo.stop();
+    }
+  }
+});

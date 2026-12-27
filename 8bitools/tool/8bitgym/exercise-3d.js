@@ -94,7 +94,7 @@ function solveIK(pA, pC, l1, l2, poleHint, outJoint, outEnd) {
   _vD.subVectors(_vC, _vA);
   let d = _vD.length();
   const minD = Math.abs(l1 - l2) + 0.02;
-  const maxD = l1 + l2 - 0.006;
+  const maxD = l1 + l2 - 0.0005;
   if (d < 1e-5) {
     _vD.set(0, -1, 0);
     d = minD;
@@ -147,7 +147,7 @@ function normalizeMuscleKey(m) {
   const s = String(m || '').toLowerCase();
   if (s.includes('chest')) return 'chest';
   if (s.includes('lat')) return 'lats';
-  if (s.includes('upper back') || s.includes('trap')) return 'upper_back';
+  if (s==='back' || s.includes('upper back') || s.includes('trap')) return 'upper_back';
   if (s.includes('lower back')) return 'lower_back';
   if (s.includes('shoulder')) return 'shoulders';
   if (s.includes('bicep')) return 'biceps';
@@ -157,8 +157,9 @@ function normalizeMuscleKey(m) {
   if (s.includes('hamstring')) return 'hamstrings';
   if (s.includes('glute')) return 'glutes';
   if (s.includes('calv')) return 'calves';
-  if (s.includes('adductor') || s.includes('abductor')) return 'quads';
-  if (s.includes('abdom')) return 'abs';
+  if (s.includes('adductor')) return 'adductors';
+  if (s.includes('abductor')) return 'abductors';
+  if (s.includes('abdom') || s==='abs' || s==='core') return 'abs';
   if (s.includes('cardio') || s.includes('full')) return 'full';
   return '';
 }
@@ -343,7 +344,7 @@ function computePose(pattern, p, equip, exName) {
       const y=0.36*flight+0.23*4*flight*(1-flight);
       const z=-0.34+flight*0.72;
       const pose=computePose('goblet_squat',0.72*load+0.5*land,'Bodyweight',exName);
-      for(const key of ['hipCenter','shoulderCenter','gripL','gripR','kneePoleL','kneePoleR','ankleL','ankleR']){
+      for(const key of ['hipCenter','shoulderCenter','gripL','gripR','elbowPoleL','elbowPoleR','kneePoleL','kneePoleR','ankleL','ankleR']){
         pose[key].y+=y;
         pose[key].z+=z;
       }
@@ -616,24 +617,31 @@ function computePose(pattern, p, equip, exName) {
       break;
     }
     case 'clean_press': {
-      // Full-body Squat Clean / Thruster into Overhead Press
-      const sq = Math.max(0, 1 - p * 2); // 1->0 during first half
-      const pr = Math.max(0, (p - 0.4) / 0.6); // 0->1 during second half
-      out.ankleL.set(0.17, 0.04, 0.02);
-      out.ankleR.set(-0.17, 0.04, 0.02);
-      out.hipCenter.set(0, 0.88 - 0.30 * sq, -0.16 * sq);
-      out.shoulderCenter.set(0, out.hipCenter.y + 0.47, 0.02);
-      out.kneePoleL.set(0.24, 0.48, 0.46);
-      out.kneePoleR.set(-0.24, 0.48, 0.46);
-      const sy = out.shoulderCenter.y;
-      const gy = sy + 0.03 + 0.44 * pr;
-      const gz = out.shoulderCenter.z + 0.17 + 0.04 * Math.sin(pr * Math.PI) - 0.10 * pr;
-      out.gripL.set(0.28, gy, gz);
-      out.gripR.set(-0.28, gy, gz);
-      out.elbowPoleL.set(0.42, sy - 0.14, gz + 0.22);
-      out.elbowPoleR.set(-0.42, sy - 0.14, gz + 0.22);
-      out.weightType = equip === 'Dumbbell' ? 'dumbbells' : equip === 'Kettlebell' ? 'kettlebell' : 'barbell';
-      out.barPos = V(0, gy, gz);
+      // Floor pull, front rack catch, stand, then press.
+      const stages = [
+        [0, .51,-.21, .778,.18, .22,.18],
+        [.27,.78,-.12,1.22,.07,.66,.15],
+        [.40,.92,0,1.39,0,1.09,.16],
+        [.53,.71,-.13,1.16,.02,1.19,.15],
+        [.68,.89,0,1.36,0,1.39,.14],
+        [.83,.89,0,1.36,0,1.64,.19],
+        [1,.89,0,1.36,0,1.91,.035]
+      ];
+      const i = stages.findIndex(row => row[0] >= p);
+      const a = stages[Math.max(0,i-1)], b = stages[Math.max(1,i)];
+      const t = THREE.MathUtils.smoothstep(p,a[0],b[0]);
+      const [,hy,hz,sy,sz,gy,gz] = a.map((v,k)=>v+(b[k]-v)*t);
+      out.hipCenter.set(0,hy,hz);
+      out.shoulderCenter.set(0,sy,sz);
+      out.torsoForward.set(0,hz-sz,sy-hy).normalize();
+      out.gripL.set(.263,gy,gz);
+      out.gripR.set(-.263,gy,gz);
+      const reach = .40*THREE.MathUtils.smoothstep(p,.32,.54);
+      const elbowY = sy - .28 + .22*THREE.MathUtils.smoothstep(p,.64,.91);
+      out.elbowPoleL.set(.54,elbowY,reach-.14);
+      out.elbowPoleR.set(-.54,elbowY,reach-.14);
+      out.weightType = 'barbell';
+      out.barPos = V(0,gy,gz);
       break;
     }
     case 'lateral_raise': {
@@ -909,11 +917,14 @@ function computePose(pattern, p, equip, exName) {
       out.elbowPoleR.set(-0.38, gy - 0.04, gz - 0.22);
       out.cableAnchor = fp ? V(0, 1.98, 0.52) : V(0, 0.42, 0.66);
       out.cableTargetL = V(0, gy, gz);
-      out.weightType = 'handles';
+      out.weightType = fp || gx<.2 ? 'handles' : 'lat_bar';
+      if (out.weightType==='handles') {
+        out.fork=true;
+        out.cableTargetL.z+=.12;
+      }
       break;
     }
     case 'inverted_row': {
-      out.frame = 'dip';
       out.ankleL.set(0.14, 0.04, 0.64);
       out.ankleR.set(-0.14, 0.04, 0.64);
       const lift = 0.28 * p;
@@ -930,10 +941,11 @@ function computePose(pattern, p, equip, exName) {
     case 'pullup':
     case 'dead_hang': {
       out.frame = 'pullup';
-      const lift = pattern === 'dead_hang' ? 0 : 0.42 * p;
+      const lift = pattern === 'dead_hang' ? 0 : 0.47 * p;
       const width=/wide/i.test(exName) ? 0.405 : /chin/i.test(exName) ? 0.19 : 0.28;
-      out.shoulderCenter.set(0, 1.66 + lift, -0.04);
-      out.hipCenter.set(0, 1.18 + lift, -0.02);
+      const shoulderY = 2.14 - Math.sqrt(.564**2-(width-.19)**2-.04**2) + lift;
+      out.shoulderCenter.set(0,shoulderY,-.04-.075*p*(pattern==='pullup'));
+      out.hipCenter.set(0,shoulderY-.48,-.02);
       out.kneePoleL.set(0.16, 0.80 + lift, 0.10);
       out.kneePoleR.set(-0.16, 0.80 + lift, 0.10);
       out.ankleL.set(0.14, 0.46 + lift, -0.26);
@@ -955,11 +967,11 @@ function computePose(pattern, p, equip, exName) {
       out.ankleR.set(-0.18, 0.04, 0.42);
       out.kneePoleL.set(0.18, 0.52, 0.42);
       out.kneePoleR.set(-0.18, 0.52, 0.42);
-      const gy = 1.54 - 0.42 * p;
+      const gy = 1.48 - .41*p;
       // Pulled down cleanly in front of the face (z = 0.18) to upper chest
       const gz = 0.18;
       const isClose = /close|v-bar|underhand|reverse/i.test(exName || '');
-      const gx = isClose ? 0.18 : 0.35;
+      const gx = /v-bar/i.test(exName) ? .092 : isClose ? .18 : .35;
       out.gripL.set(gx, gy, gz);
       out.gripR.set(-gx, gy, gz);
       out.elbowPoleL.set(gx + 0.08, gy - 0.16, 0.04);
@@ -968,6 +980,11 @@ function computePose(pattern, p, equip, exName) {
       out.barPos = V(0, gy, gz);
       out.cableAnchor = V(0, 1.98, 0.18);
       out.cableTargetL = V(0, gy, gz);
+      if (/v-bar/i.test(exName)) {
+        out.weightType='handles';
+        out.cableTargetL.y+=.10;
+        out.fork=true;
+      }
       out.camTarget.set(0, 1.05, 0);
       break;
     }
@@ -1034,6 +1051,8 @@ function computePose(pattern, p, equip, exName) {
       out.hipCenter.set(0, 0.88, 0);
       out.shoulderCenter.set(Math.sin(tilt) * L_TORSO, 0.88 + Math.cos(tilt) * L_TORSO, 0);
       const shR_y = out.shoulderCenter.y + Math.sin(tilt) * 0.19;
+      out.elbowPoleL.set(out.shoulderCenter.x+.46,1.36,0);
+      out.elbowPoleR.set(out.shoulderCenter.x-.28,1.05,-.18);
       out.gripL.set(out.shoulderCenter.x + 0.16, out.shoulderCenter.y + 0.14, 0.06);
       out.gripR.set(out.shoulderCenter.x - 0.25, shR_y - 0.55, 0.04);
       out.weightType = 'dumbbell_single';
@@ -1043,16 +1062,16 @@ function computePose(pattern, p, equip, exName) {
     case 'curl_db':
     case 'curl_cable': {
       if (pattern === 'curl_cable') out.frame = 'cable_low';
-      const ang = 0.35 + 1.72 * p;
-      const ey = 1.07;
-      const ez = 0.09;
-      const gy = ey - Math.cos(ang) * 0.26;
-      const gz = ez + Math.sin(ang) * 0.26;
-      const gx = pattern === 'curl_db' ? 0.26 : /wide/i.test(exName) ? 0.32 : /close/i.test(exName) ? 0.12 : 0.23;
-      out.gripL.set(gx, gy, gz);
-      out.gripR.set(-gx, gy, gz);
-      out.elbowPoleL.set(gx + 0.01, ey, ez - 0.12);
-      out.elbowPoleR.set(-gx - 0.01, ey, ez - 0.12);
+      // Fixed upper arms, with the grip tracing a forearm-length arc around each elbow.
+      const gx = pattern === 'curl_db' ? .275 : /wide/i.test(exName) ? .32 : /close/i.test(exName) ? .12 : .23;
+      const angle = .28 + 2.01*p;
+      const ey = out.shoulderCenter.y - Math.sqrt(L_UARM**2 - (gx-.19)**2);
+      const gy = ey - L_FARM*Math.cos(angle);
+      const gz = L_FARM*Math.sin(angle);
+      out.gripL.set(gx,gy,gz);
+      out.gripR.set(-gx,gy,gz);
+      out.elbowPoleL.set(gx,ey,0);
+      out.elbowPoleR.set(-gx,ey,0);
       out.weightType = pattern === 'curl_bb' ? 'barbell' : pattern === 'curl_cable' ? 'cable_bar' : 'dumbbells';
       out.barPos = V(0, gy, gz);
       if (pattern === 'curl_cable') out.cableTargetL = V(0, gy, gz);
@@ -1186,16 +1205,13 @@ function computePose(pattern, p, equip, exName) {
       break;
     }
     case 'tricep_overhead': {
-      // Zero-head-clipping overhead extension arc: elbows high & behind head
-      const ang = 0.25 + 1.35 * p;
-      const ey = 1.62;
-      const ez = -0.10;
-      const gy = ey - Math.cos(ang) * 0.24;
-      const gz = -0.22 + 0.12 * p;
-      out.gripL.set(0.10, gy, gz);
-      out.gripR.set(-0.10, gy, gz);
-      out.elbowPoleL.set(0.24, 1.64, 0.08);
-      out.elbowPoleR.set(-0.24, 1.64, 0.08);
+      const ang = -.84 + 2.34*p;
+      const gy = 1.623 + Math.sin(ang)*.263;
+      const gz = -.082 - Math.cos(ang)*.263;
+      out.gripL.set(.075,gy,gz);
+      out.gripR.set(-.075,gy,gz);
+      out.elbowPoleL.set(.235,1.64,.05);
+      out.elbowPoleR.set(-.235,1.64,.05);
       out.weightType = equip === 'EZ Bar' || equip === 'Barbell' ? 'barbell' : 'dumbbell_goblet';
       out.barPos = V(0, gy, gz);
       out.camTarget.set(0, 1.15, 0);
@@ -1250,11 +1266,12 @@ function computePose(pattern, p, equip, exName) {
       out.hipCenter.set(0, 0.52, 0.0);
       out.shoulderCenter.set(0, 1.00, -0.02);
       const isAdd = pattern === 'hip_adduction';
-      const spread = isAdd ? (0.42 - 0.30 * p) : (0.12 + 0.30 * p);
-      out.ankleL.set(spread, 0.08, 0.40);
-      out.ankleR.set(-spread, 0.08, 0.40);
-      out.kneePoleL.set(spread * 1.05, 0.54, 0.40);
-      out.kneePoleR.set(-spread * 1.05, 0.54, 0.40);
+      const spread = isAdd ? (.42 - .27*p) : (.15 + .27*p);
+      const depth = Math.sqrt(.425**2-(spread-.105)**2);
+      out.ankleL.set(spread,.04,depth);
+      out.ankleR.set(-spread,.04,depth);
+      out.kneePoleL.set(spread,.52,depth);
+      out.kneePoleR.set(-spread,.52,depth);
       out.gripL.set(0.26, 0.48, 0.06);
       out.gripR.set(-0.26, 0.48, 0.06);
       out.elbowPoleL.set(0.28, 0.72, -0.12);
@@ -1370,11 +1387,11 @@ function computePose(pattern, p, equip, exName) {
     }
     case 'hanging_leg_raise': {
       out.frame = 'pullup';
-      out.shoulderCenter.set(0, 1.66, 0);
-      out.hipCenter.set(0, 1.18, 0);
-      const ang = 1.4 * p;
-      out.ankleL.set(0.13, 1.18 - Math.cos(ang) * 0.78, Math.sin(ang) * 0.78);
-      out.ankleR.set(-0.13, 1.18 - Math.cos(ang) * 0.78, Math.sin(ang) * 0.78);
+      out.shoulderCenter.set(0,1.584,0);
+      out.hipCenter.set(0,1.104,0);
+      const ang = 1.55*p;
+      out.ankleL.set(.13,1.104-Math.cos(ang)*.852,Math.sin(ang)*.852);
+      out.ankleR.set(-.13,out.ankleL.y,out.ankleL.z);
       out.kneePoleL.set(0.13, 1.18, 0.45);
       out.kneePoleR.set(-0.13, 1.18, 0.45);
       out.gripL.set(0.28, 2.14, 0);
@@ -1460,6 +1477,7 @@ function computePose(pattern, p, equip, exName) {
     }
     case 'rowing_mach': {
       out.frame = 'rower';
+      out.weightType = 'cable_bar';
       const slide = 0.28 * p;
       out.hipCenter.set(0, 0.36, -0.02 - slide);
       out.shoulderCenter.set(0, 0.80, -0.04 - slide * 1.15);
@@ -1573,45 +1591,306 @@ const NON_FLAT_SHOE_PATTERNS = new Set([
   'ab_wheel', 'cable_crunch', 'rowing_mach', 'russian_twist', 'swimming'
 ]);
 
-// =========================================================================
-// SCULPTED ANATOMICAL GEOMETRIES (LatheGeometry — Style 1 Studio Matte 3D)
-// =========================================================================
-function createSculptedLathe(profile2D, segs = 18) {
-  const pts = profile2D.map(([r, y]) => new THREE.Vector2(Math.max(0.001, r), y));
-  const geo = new THREE.LatheGeometry(pts, segs);
-  geo.computeVertexNormals();
-  return geo;
+
+function buildAthlete(scene,body,exercise) {
+  const primary = normalizeMuscleKey(exercise.muscle);
+  const secondary = new Set((exercise.secondary || []).map(normalizeMuscleKey));
+  const highlightColor = new THREE.Color(0xff194c);
+  const assistColor = new THREE.Color(0xffb12b);
+  let highlight = true;
+  const hips = body;
+  const updateTorso = [];
+  const group = (parent,x=0,y=0,z=0) => {
+    const part = new THREE.Group();
+    parent.add(part);
+    part.position.set(x,y,z);
+    return part;
+  };
+  const solid = color => new THREE.MeshStandardMaterial({color,roughness:.72});
+  const skin = solid(0xb97450);
+  const top = solid(0x103f46);
+  const shorts = solid(0x22243b);
+  const trim = solid(0xe64d23);
+  const dark = solid(0x211e2b);
+  const white = solid(0xfff8e6);
+  const ball = new THREE.SphereGeometry(.5,36,24);
+  const tube = new THREE.CylinderGeometry(.5,.5,1,48);
+  function shape(parent,material,x,y,z,w,h,d,geo=ball) {
+    const mesh = new THREE.Mesh(geo,material);
+    mesh.position.set(x,y,z);
+    mesh.scale.set(w,h,d);
+    parent.add(mesh);
+    return mesh;
+  }
+
+  // Cross sections in local coordinates: height, half width, depth and forward offset.
+  // Each row describes a palm cross-section in the hand's grip coordinates.
+  // The first rows blend into the forearm, sharing vertices and surface normals.
+  const palmRows = [
+    // distance from palm center, half width, half depth, blend
+    [-.052,.033,.026,.08],[-.043,.032,.024,.22],[-.033,.032,.022,.42],
+    [-.024,.034,.021,.65],[-.015,.037,.020,.85],[-.006,.040,.019,1],
+    [.005,.042,.018,1],[.015,.043,.017,1],[.023,.042,.016,1],
+    [.029,.039,.014,1],[.034,.031,.010,1],[.037,.018,.006,1],[.038,0,0,1]
+  ];
+  function sculpt(parent, material, sections, contour, hinge, includeHand=false) {
+    const positions = [], faces = [], masks = [], rows = [];
+    const count = 32;
+    const steps = (sections.length-1)*4;
+    for (let row=0;row<=steps;row++) {
+      const i = Math.min(Math.floor(row/4),sections.length-2);
+      const t = row/4-i;
+      const [height,w,d,z] = sections[i].map((v,k)=>{
+        const a = sections[Math.max(i-1,0)][k], b = sections[i+1][k];
+        const c = sections[Math.min(i+2,sections.length-1)][k];
+        return v+.5*t*(b-a+t*(2*a-5*v+4*b-c+t*(3*(v-b)+c-a)));
+      });
+      const factor = hinge ? (-hinge.position.y / (hinge.position.y > -.35 ? .30 : .417)) : 1;
+      const y = height * factor;
+      if (hinge) {
+        const blend = THREE.MathUtils.smoothstep(hinge.position.y-y,-.065,.065);
+        rows.push({blend,rotation:new THREE.Quaternion()});
+      }
+      for (let j=0;j<count;j++) {
+        const angle = 2*Math.PI*j/count;
+        const x = Math.sin(angle), front = Math.cos(angle);
+        const point = new THREE.Vector3(w*x,y,z+d*front);
+        if (contour) masks.push(contour(point,x,front));
+        positions.push(point.x,point.y,point.z);
+        const index = row*count+j, next = row*count+(j+1)%count;
+        if (row) faces.push(index,index-count,next,next,index-count,next-count);
+      }
+    }
+    if (includeHand) {
+      // Reserve connected rings before the distal end of the arm.
+      const offset = count*palmRows.length;
+      for(let i=0;i<faces.length;i++) faces[i]+=offset;
+      positions.unshift(...new Array(offset*3).fill(0));
+      masks.unshift(...Array.from({length:offset},()=>[skin,null,0]));
+      for(let row=1;row<=palmRows.length;row++) {
+        for(let j=0;j<count;j++) {
+          const here = row*count+j;
+          const next = row*count+(j+1)%count;
+          faces.push(here,here-count,next,next,here-count,next-count);
+        }
+      }
+    }
+    const geometry = new THREE.BufferGeometry();
+    const attribute = new THREE.Float32BufferAttribute(positions,3);
+    geometry.setAttribute('position',attribute);
+    geometry.setIndex(faces);
+    geometry.computeVertexNormals();
+    let colors;
+    if (contour) {
+      colors = new THREE.BufferAttribute(new Float32Array(positions.length),3);
+      geometry.setAttribute('color',colors);
+      material = solid(0xffffff);
+      material.vertexColors = true;
+    }
+    const mesh = new THREE.Mesh(geometry,material);
+    mesh.castShadow = true;
+    mesh.frustumCulled = !hinge;
+    parent.add(mesh);
+    const point = new THREE.Vector3(), shade = new THREE.Color();
+    const palmRotation = new THREE.Quaternion();
+    const ringRotation = new THREE.Quaternion();
+    const direction = new THREE.Vector3();
+    const center = new THREE.Vector3();
+    const grip = new THREE.Vector3();
+    const distal = new THREE.Vector3(0,-1,0);
+    const wristStart = new THREE.Vector3();
+    function updatePalm(hand) {
+      palmRotation.copy(parent.quaternion).invert().multiply(hand.quaternion);
+      direction.set(0,1,0).applyQuaternion(palmRotation);
+      grip.copy(hand.position).sub(parent.position).applyQuaternion(parent.quaternion.clone().invert());
+      center.copy(hand.userData.palmCenter).applyQuaternion(palmRotation).add(grip);
+      // Transport the circular forearm section through the wrist bend without
+      // twisting the surface when the fingers turn from overhand to underhand.
+      distal.set(0,-1,0).applyQuaternion(hinge.quaternion);
+      ringRotation.setFromUnitVectors(distal,direction).multiply(hinge.quaternion);
+      ringRotation.premultiply(palmRotation.clone().invert());
+      wristStart.copy(hinge.position).addScaledVector(distal,.204);
+      for(let row=0;row<palmRows.length;row++) {
+        const [y,width,depth,blend] = palmRows[row];
+        for(let j=0;j<count;j++) {
+          const index = (palmRows.length-row-1)*count+j;
+          const angle = 2*Math.PI*j/count;
+          point.set(Math.sin(angle),0,Math.cos(angle)).applyQuaternion(ringRotation);
+          point.set(point.x*width,y,point.z*depth).applyQuaternion(palmRotation).add(center);
+          shadePoint.set(.035*Math.sin(angle),-.007*(row+1),.035*Math.cos(angle))
+            .applyQuaternion(hinge.quaternion).add(wristStart).lerp(point,blend);
+          attribute.setXYZ(index,shadePoint.x,shadePoint.y,shadePoint.z);
+        }
+      }
+    }
+    const shadePoint = new THREE.Vector3();
+    let lastTarget;
+    return hand => {
+      const target = highlight;
+      if (colors && target !== lastTarget) {
+        masks.forEach(([base,id,strength],i)=>{
+          shade.copy(base.color);
+          if (highlight && id === primary) shade.lerp(highlightColor,strength);
+          else if (highlight && secondary.has(id)) shade.lerp(assistColor,strength);
+          colors.setXYZ(i,shade.r,shade.g,shade.b);
+        });
+        colors.needsUpdate = true;
+        lastTarget = target;
+      }
+      if (!hinge) return;
+      rows.forEach(({blend,rotation},row)=>{
+        if (!blend) return;
+        rotation.identity().slerp(hinge.quaternion,blend);
+        for (let j=0;j<count;j++) {
+          const i=(row+(includeHand ? palmRows.length : 0))*count+j;
+          point.fromArray(positions,3*i).sub(hinge.position).applyQuaternion(rotation).add(hinge.position);
+          attribute.setXYZ(i,point.x,point.y,point.z);
+        }
+      });
+      if (includeHand) updatePalm(hand);
+      attribute.needsUpdate = true;
+      geometry.computeVertexNormals();
+    };
+  }
+  const bump = (x,r) => Math.exp(-((x/r)**2));
+  const fade = THREE.MathUtils.smoothstep;
+  const pelvis = sculpt(hips,shorts,[
+    [-.138,0,0,-.006],[-.133,.059,.063,-.006],[-.108,.135,.099,-.014],[-.084,.168,.121,-.016],[-.033,.186,.141,-.017],
+    [.032,.173,.127,-.011],[.067,.157,.117,0],[.084,.151,.112,0],[.087,.129,.092,0],[.087,0,0,0]
+  ],(v,x,f)=>{
+    v.z-=.012*bump(x,.12)*Math.max(0,-f);
+    return [shorts,"glutes",fade(-f,.14,.65)*bump(v.y+.023,.079)];
+  });
+  updateTorso.push(sculpt(body,top,[
+    [.025,.137,.092,0],[.09,.151,.109,0],[.17,.147,.103,.003],
+    [.235,.164,.112,0],[.32,.196,.126,0],[.39,.212,.133,.003],
+    [.443,.204,.111,-.006],[.466,.166,.09,-.012],[.504,.069,.065,-.012]
+  ],(v,x,f)=>{
+    const chest = bump(v.y-.377,.056)*Math.max(0,f);
+    v.z+=chest*(.019*bump(Math.abs(x)-.45,.36)-.006*bump(x,.08));
+    const upper = v.y > .265;
+    const muscle = f > 0 ? (upper ? 'chest' : 'abs') : (upper ? (Math.abs(x)>.45 ? 'lats' : 'upper_back') : 'lower_back');
+    return [top,muscle,fade(Math.abs(f),.03,.51)];
+  }));
+  sculpt(body,skin,[[.482,.077,.074,-.011],[.512,.064,.064,-.009],[.57,.056,.059,0],[.61,.071,.065,0]]);
+  sculpt(body,dark,[[.49,.097,.075,-.012],[.497,.093,.077,-.012],[.505,.068,.067,-.012]]);
+  const head = group(body,0,.65,.018);
+  sculpt(head,skin,[
+    [-.119,.006,.011,.061],[-.111,.038,.041,.046],[-.086,.064,.069,.022],
+    [-.052,.078,.086,.007],[-.014,.084,.098,0],[.023,.085,.102,-.002],
+    [.067,.082,.095,-.006],[.101,.061,.066,-.006],[.121,.004,.006,0]
+  ],(v,x,f)=>{
+    if (f>0) {
+      v.z+=.021*bump(x,.143)*bump(v.y+.027,.028);
+      v.z-=.005*bump(Math.abs(x)-.395,.22)*bump(v.y,.014);
+      v.z+=.007*bump(x,.45)*bump(v.y+.069,.02);
+    }
+    return [skin,99,0];
+  })();
+  const hair = solid(0x251d20);
+  sculpt(head,hair,[
+    [.051,.081,.102,-.004],[.071,.09,.104,-.006],[.11,.08,.091,-.002],
+    [.135,.051,.061,.01],[.143,.002,.003,.015]
+  ],(v,x,f)=>{
+    v.y-=fade(.105-v.y,0,.054)*(.103*fade(-f,-.41,.86)+.009*x);
+    v.x+=.013*fade(v.y,.085,.145);
+    return [hair,99,0];
+  })();
+  const lips=solid(0x753e34);
+  for (const side of [-1,1]) {
+    const eye=group(head,side*.034,-.004,.089);
+    eye.rotation.y=side*.36;
+    shape(eye,white,0,0,0,.028,.009,.008);
+    shape(eye,hair,0,0,.004,.01,.01,.004);
+    shape(eye,hair,0,.014,.005,.039,.008,.009).rotation.z=side*.13;
+    shape(head,skin,side*.082,-.023,-.003,.029,.056,.034);
+    shape(head,lips,side*.094,-.02,.004,.006,.03,.017);
+  }
+  shape(head,skin,0,-.035,.108,.026,.022,.023);
+  shape(head,lips,0,-.067,.096,.042,.005,.005);
+  shape(body,white,.09,.394,.139,.035,.008,.006).rotation.z=.35;
+
+  function createLimb(isArm, sign) {
+    const root = group(scene);
+    const length = isArm ? L_UARM : L_THIGH;
+    const hinge = group(root,0,-length);
+    let update;
+    if (isArm) {
+      update = sculpt(root,skin,[
+        [-.211,.035,.035,0],[-.193,.036,.036,0],[-.154,.042,.045,0],
+        [-.097,.053,.057,-.004],[-.053,.056,.058,-.004],[-.015,.049,.052,0],
+        [.002,.047,.052,-.004],[.039,.051,.056,-.003],[.094,.062,.073,-.003],
+        [.151,.07,.081,0],[.203,.065,.076,0],[.238,.073,.082,0],
+        [.282,.086,.091,0],[.321,.077,.081,0],[.351,.05,.056,0],[.365,.001,.001,0]
+      ].map(([y,w,d,z])=>[y-.30,w,d,z]),(v,x,f)=>{
+        const bicep = bump(v.y+.164,.074)*fade(f,.02,.85);
+        v.z+=.012*bicep;
+        const delt=fade(v.y,-.125,-.043)*fade(sign*x,-.44,.53);
+        if (v.y < -.30) return [skin,'forearms',fade(v.y,-.53,-.45)];
+        if (v.y > -.09) return [skin,'shoulders',Math.max(delt,.85)];
+        if (f<0) return [skin,'triceps',bump(v.y+.16,.10)*fade(-f,0,.53)];
+        return [skin,'biceps',Math.min(1,bicep*1.6)];
+      },hinge,true);
+      sculpt(hinge,dark,[
+        [-.208,.035,.035,0],[-.206,.038,.038,0],[-.202,.039,.039,0],
+        [-.178,.041,.041,0],[-.174,.040,.040,0],[-.172,.037,.037,0]
+      ]);
+      shape(hinge,trim,0,-.197,0,.080,.004,.080,tube);
+
+    } else {
+      update = sculpt(root,skin,[
+        [-.84,.038,.038,0],[-.804,.042,.047,0],[-.754,.039,.044,-.004],[-.689,.044,.05,-.005],
+        [-.62,.056,.07,-.016],[-.56,.068,.082,-.018],[-.505,.066,.073,-.01],
+        [-.453,.058,.062,.001],[-.414,.066,.07,.004],[-.379,.066,.071,.004],
+        [-.336,.074,.079,.006],[-.261,.086,.098,.002],[-.224,.092,.105,0],
+        [-.175,.099,.114,-.004],[-.105,.103,.126,-.009],[-.045,.101,.124,-.011],
+        [.001,.089,.107,-.01],[.049,.056,.079,-.005],[.066,.002,.002,0]
+      ],(v,x,f)=>{
+        const quad = fade(f,-.18,.56)*fade(v.y,-.401,-.30)*fade(-v.y,.026,.124);
+        v.z+=.009*quad;
+        if (v.y<-.425) return [skin,'calves',fade(-f,-.3,.6)*bump(v.y+.57,.12)];
+        const material = v.y>-.23 ? shorts : skin;
+        if (sign*x > .52 && v.y>-.25) return [material,'abductors',fade(sign*x,.52,.85)];
+        if (sign*x < -.52) return [material,'adductors',fade(-sign*x,.52,.85)];
+        if (f<0) return [material,'hamstrings',fade(-f,.05,.6)*bump(v.y+.22,.16)];
+        return [material,'quads',quad];
+      },hinge);
+      sculpt(hinge,white,[[-.406,.048,.047,0],[-.35,.042,.049,-.004],[-.301,.047,.058,-.006],[-.294,.05,.059,-.006]]);
+
+    }
+    const up = new THREE.Vector3(), right = new THREE.Vector3(), front = new THREE.Vector3();
+    const lower = new THREE.Vector3(), down = new THREE.Vector3(0,-1,0);
+    const frame = new THREE.Matrix4();
+    const inverse = new THREE.Quaternion();
+    return (origin,joint,end,forward,hand) => {
+      root.position.copy(origin);
+      up.subVectors(origin,joint).normalize();
+      lower.subVectors(end,joint).normalize();
+      // The elbow bends toward the biceps, the knee away from the quadriceps.
+      front.copy(lower).addScaledVector(up,-up.dot(lower));
+      if (!isArm) front.negate();
+      if (front.lengthSq()<.012) front.copy(forward);
+      right.crossVectors(up,front);
+      if (right.lengthSq()<1e-6) right.crossVectors(up,Math.abs(up.x)<.9 ? _vA.set(1,0,0) : _vA.set(0,0,1));
+      right.normalize();
+      front.crossVectors(right,up);
+      root.quaternion.setFromRotationMatrix(frame.makeBasis(right,up,front));
+      lower.applyQuaternion(inverse.copy(root.quaternion).invert());
+      hinge.quaternion.setFromUnitVectors(down,lower);
+      update(hand);
+    };
+  }
+  return {
+    skin,
+    leftArm:createLimb(true,1), rightArm:createLimb(true,-1),
+    leftLeg:createLimb(false,1), rightLeg:createLimb(false,-1),
+    setHighlight(enabled) {
+      highlight=enabled;
+      pelvis();
+      updateTorso.forEach(update=>update());
+    }
+  };
 }
-
-const GEO_TORSO_SCULPT = (() => {
-  const g = createSculptedLathe([
-    [0.001, -0.50], [0.112, -0.43], [0.124, -0.18], [0.148, 0.14], [0.172, 0.36], [0.126, 0.47], [0.001, 0.50]
-  ], 22);
-  g.scale(1.06, 1.0, 0.68);
-  return g;
-})();
-
-const GEO_UARM_SCULPT = createSculptedLathe([
-  [0.001, -0.50], [0.042, -0.45], [0.056, -0.16], [0.062, 0.10], [0.066, 0.34], [0.050, 0.47], [0.001, 0.50]
-], 16);
-
-const GEO_FARM_SCULPT = createSculptedLathe([
-  [0.001, -0.50], [0.032, -0.46], [0.038, -0.10], [0.049, 0.24], [0.045, 0.45], [0.001, 0.50]
-], 16);
-
-const GEO_THIGH_SCULPT = createSculptedLathe([
-  [0.001, -0.50], [0.055, -0.45], [0.072, -0.15], [0.089, 0.16], [0.094, 0.38], [0.068, 0.48], [0.001, 0.50]
-], 18);
-
-const GEO_SHIN_SCULPT = createSculptedLathe([
-  [0.001, -0.50], [0.035, -0.46], [0.043, -0.18], [0.063, 0.18], [0.055, 0.45], [0.001, 0.50]
-], 16);
-
-const GEO_HEAD_SCULPT = (() => {
-  const g = new THREE.SphereGeometry(0.104, 22, 18);
-  g.scale(0.88, 1.06, 0.96);
-  return g;
-})();
 
 // Grip classifier for unmistakable finger + thumb orientation on every exercise
 function resolveGripSpec(pattern, exName, equip) {
@@ -1647,29 +1926,6 @@ function evalRepCycle3D(u) {
   return { p: 0, dir: 'stretch' };
 }
 
-// Orient a unit-length sculpted LatheGeometry from p1 -> p2 with anatomical front alignment
-const _sDir = new THREE.Vector3();
-const _sX = new THREE.Vector3();
-const _sZ = new THREE.Vector3();
-const _sMat = new THREE.Matrix4();
-function placeSculptedLimb(mesh, p1, p2, frontHint) {
-  _sDir.subVectors(p2, p1);
-  const len = Math.max(0.05, _sDir.length());
-  mesh.position.copy(p1).addScaledVector(_sDir, 0.5);
-  mesh.scale.set(1, len, 1);
-  _sDir.divideScalar(len);
-  if (frontHint) {
-    _sX.crossVectors(_sDir, frontHint);
-    if (_sX.lengthSq() < 1e-5) _sX.set(1, 0, 0);
-    _sX.normalize();
-    _sZ.crossVectors(_sX, _sDir).normalize();
-    _sMat.makeBasis(_sX, _sDir, _sZ);
-    mesh.quaternion.setFromRotationMatrix(_sMat);
-  } else {
-    mesh.quaternion.setFromUnitVectors(_vUp, _sDir);
-  }
-}
-
 class IronLog3DStage {
   constructor() {
     this.rafId = null;
@@ -1696,20 +1952,24 @@ class IronLog3DStage {
   setTheme(theme) {
     if (!this.scene) return;
     const isLight = theme ? theme === 'light' : this._isLightTheme();
-    this.scene.background = new THREE.Color(isLight ? 0xe8eef5 : 0x0c0c10);
-    if (this.podiumMat) this.podiumMat.color.setHex(isLight ? 0xdbe3ee : 0x141418);
-    if (this.ringMat) this.ringMat.color.setHex(isLight ? 0x94a3b8 : 0x27272a);
-    if (this.matBody) this.matBody.color.setHex(isLight ? 0x94a3b8 : 0xd4d4d8);
-    if (this.matLimb) this.matLimb.color.setHex(isLight ? 0x64748b : 0xe4e4e7);
-    if (this.matHand) this.matHand.color.setHex(isLight ? 0x475569 : 0xf4f4f5);
-    if (this.matPrimary) {
-      this.matPrimary.color.setHex(isLight ? 0x2563eb : 0x3b82f6);
-      this.matPrimary.emissive.setHex(isLight ? 0x1d4ed8 : 0x2563eb);
+    // Both app themes use a bright, softly lit studio.
+    const size = 64;
+    const pixels = new Uint8Array(size*size*4);
+    const edge = new THREE.Color(isLight ? 0xe0eae7 : 0xd2dfdf);
+    const center = new THREE.Color(0xfff9ed);
+    const shade = new THREE.Color();
+    for (let y=0;y<size;y++) {
+      for (let x=0;x<size;x++) {
+        const distance = Math.hypot(x/size-.5,y/size-.46);
+        shade.copy(center).lerp(edge,THREE.MathUtils.smoothstep(distance,0,.67));
+        pixels.set([shade.r*255,shade.g*255,shade.b*255,255],(y*size+x)*4);
+      }
     }
-    if (this.matSecondary) {
-      this.matSecondary.color.setHex(isLight ? 0x3b82f6 : 0x60a5fa);
-      this.matSecondary.emissive.setHex(0x1d4ed8);
-    }
+    this.scene.background?.dispose?.();
+    const backdrop = new THREE.DataTexture(pixels,size,size);
+    backdrop.magFilter = THREE.LinearFilter;
+    backdrop.needsUpdate = true;
+    this.scene.background = backdrop;
   }
 
   stop() {
@@ -1725,6 +1985,7 @@ class IronLog3DStage {
       this.controls.dispose();
       this.controls = null;
     }
+    this.scene?.background?.dispose?.();
     if (this.renderer) {
       this.renderer.dispose();
       this.renderer.forceContextLoss?.();
@@ -1733,6 +1994,8 @@ class IronLog3DStage {
       }
       this.renderer = null;
     }
+    this.machineUpdate = null;
+    this.athlete = null;
     this.scene = null;
     this.camera = null;
     this.onFrameCb = null;
@@ -1790,7 +2053,7 @@ class IronLog3DStage {
 
     this.scene = new THREE.Scene();
     const isLight = this._isLightTheme();
-    this.scene.background = new THREE.Color(isLight ? 0xe8eef5 : 0x0c0c10);
+
 
     this.camera = new THREE.PerspectiveCamera(38, w / h, 0.1, 40);
     this.camera.position.copy(getCameraCoords('iso'));
@@ -1809,7 +2072,7 @@ class IronLog3DStage {
 
     // Studio 3-Point Lighting + Soft Ground Shadows
     this.scene.add(new THREE.AmbientLight(0xffffff, 0.52));
-    const key = new THREE.DirectionalLight(0xffffff, 1.35);
+    const key = new THREE.DirectionalLight(0xfff6ea, 1.14);
     key.position.set(2.8, 5.2, 3.6);
     key.castShadow = true;
     key.shadow.mapSize.width = 1024;
@@ -1823,24 +2086,24 @@ class IronLog3DStage {
     key.shadow.bias = -0.0005;
     this.scene.add(key);
 
-    const rim = new THREE.DirectionalLight(0x60a5fa, 0.85);
+    const rim = new THREE.DirectionalLight(0xffedd5, 0.75);
     rim.position.set(-3.2, 2.8, -2.8);
     this.scene.add(rim);
 
-    const fill = new THREE.DirectionalLight(0xe2e8f0, 0.38);
+    const fill = new THREE.DirectionalLight(0xe2f4f2, 0.36);
     fill.position.set(-2.4, 1.4, 2.4);
     this.scene.add(fill);
 
     // Sleek Circular Studio Podium (replacing raw GridHelper)
     this.floorGroup = new THREE.Group();
-    this.podiumMat = new THREE.MeshStandardMaterial({ color: isLight ? 0xdbe3ee : 0x141418, roughness: 0.92, metalness: 0.04 });
-    const podium = new THREE.Mesh(new THREE.CylinderGeometry(1.62, 1.68, 0.04, 48), this.podiumMat);
+    this.podiumMat = new THREE.MeshStandardMaterial({ color: 0xaca99f, roughness: 0.92, metalness: 0.04 });
+    const podium = new THREE.Mesh(new THREE.CylinderGeometry(1.62, 1.64, 0.04, 96), this.podiumMat);
     podium.position.y = -0.02;
     podium.receiveShadow = true;
     this.floorGroup.add(podium);
 
-    this.ringMat = new THREE.MeshBasicMaterial({ color: isLight ? 0x94a3b8 : 0x27272a, transparent: true, opacity: 0.72, side: THREE.DoubleSide });
-    [0.72, 1.30, 1.60].forEach((r) => {
+    this.ringMat = new THREE.MeshBasicMaterial({ color: 0x93aca7, transparent: true, opacity: 0.72, side: THREE.DoubleSide });
+    [1.49, 1.59].forEach((r) => {
       const ring = new THREE.Mesh(new THREE.RingGeometry(r - 0.008, r, 64), this.ringMat);
       ring.rotation.x = -Math.PI / 2;
       ring.position.y = 0.002;
@@ -1850,7 +2113,7 @@ class IronLog3DStage {
 
     this._buildMannequin();
     this._buildEquipment();
-    this._applyMuscleHighlights();
+    this.athlete.setHighlight(opts.highlight !== false);
     this.setTheme(isLight ? 'light' : 'dark');
     this._updateFrame(0);
 
@@ -1882,64 +2145,11 @@ class IronLog3DStage {
   }
 
   _buildMannequin() {
-    this.matBody = new THREE.MeshPhysicalMaterial({ color: 0xd4d4d8, roughness: 0.48, metalness: 0.04, clearcoat: 0.12, clearcoatRoughness: 0.5 });
-    this.matLimb = new THREE.MeshPhysicalMaterial({ color: 0xe4e4e7, roughness: 0.44, metalness: 0.04, clearcoat: 0.14, clearcoatRoughness: 0.45 });
-    this.matHand = new THREE.MeshPhysicalMaterial({ color: 0xf4f4f5, roughness: 0.42, metalness: 0.03, clearcoat: 0.15 });
-    this.matKnuckle = new THREE.MeshStandardMaterial({ color: 0x9ca3af, roughness: 0.55 });
-    this.matPrimary = new THREE.MeshPhysicalMaterial({ color: 0x3b82f6, emissive: 0x2563eb, emissiveIntensity: 0.45, roughness: 0.34, clearcoat: 0.25 });
-    this.matSecondary = new THREE.MeshPhysicalMaterial({ color: 0x60a5fa, emissive: 0x1d4ed8, emissiveIntensity: 0.22, roughness: 0.42 });
-
-    const cast = (m) => { m.castShadow = true; m.receiveShadow = true; return m; };
-    const sph = (r, mat) => cast(new THREE.Mesh(new THREE.SphereGeometry(r, 16, 14), mat));
-
     this.torsoPivot = new THREE.Group();
     this.scene.add(this.torsoPivot);
-
-    // Sculpted athletic torso (local +Y = hip -> shoulder, +Z = front)
-    this.torsoMesh = cast(new THREE.Mesh(GEO_TORSO_SCULPT, this.matBody));
-    this.torsoMesh.scale.set(1, L_TORSO + 0.04, 1);
-    this.torsoMesh.position.set(0, 0.24, 0);
-
-    // Sculpted anatomical muscle pads (contoured, NOT sharp boxes!)
-    const pecGeo = new THREE.SphereGeometry(0.080, 16, 14);
-    pecGeo.scale(1.12, 0.80, 0.50);
-    this.pecL = cast(new THREE.Mesh(pecGeo, this.matBody)); this.pecL.position.set(0.072, 0.36, 0.086);
-    this.pecR = cast(new THREE.Mesh(pecGeo, this.matBody)); this.pecR.position.set(-0.072, 0.36, 0.086);
-
-    const latGeo = new THREE.SphereGeometry(0.075, 16, 14);
-    latGeo.scale(0.82, 1.48, 0.52);
-    this.latL = cast(new THREE.Mesh(latGeo, this.matBody)); this.latL.position.set(0.095, 0.31, -0.068);
-    this.latR = cast(new THREE.Mesh(latGeo, this.matBody)); this.latR.position.set(-0.095, 0.31, -0.068);
-
-    const absGeo = new THREE.SphereGeometry(0.078, 16, 14);
-    absGeo.scale(1.02, 1.38, 0.48);
-    this.absOverlay = cast(new THREE.Mesh(absGeo, this.matBody)); this.absOverlay.position.set(0, 0.17, 0.076);
-
-    const lumGeo = new THREE.SphereGeometry(0.076, 16, 14);
-    lumGeo.scale(1.02, 1.12, 0.52);
-    this.lumbarOverlay = cast(new THREE.Mesh(lumGeo, this.matBody)); this.lumbarOverlay.position.set(0, 0.14, -0.072);
-
-    const gluteGeo = new THREE.SphereGeometry(0.082, 16, 14);
-    gluteGeo.scale(0.95, 1.05, 0.88);
-    this.gluteL = cast(new THREE.Mesh(gluteGeo, this.matBody)); this.gluteL.position.set(0.078, 0.01, -0.062);
-    this.gluteR = cast(new THREE.Mesh(gluteGeo, this.matBody)); this.gluteR.position.set(-0.078, 0.01, -0.062);
-
-    this.pelvisMesh = cast(new THREE.Mesh(new THREE.CapsuleGeometry(0.092, 0.10, 8, 14), this.matBody));
-    this.pelvisMesh.rotation.z = Math.PI / 2;
-    this.pelvisMesh.position.set(0, 0.01, 0);
-
-    this.neckMesh = cast(new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.052, 0.095, 14), this.matLimb));
-    this.neckMesh.position.set(0, 0.525, 0);
-    this.headMesh = cast(new THREE.Mesh(GEO_HEAD_SCULPT, this.matLimb));
-    this.headMesh.position.set(0, 0.645, 0.005);
-
-    this.torsoPivot.add(
-      this.torsoMesh, this.pecL, this.pecR, this.latL, this.latR,
-      this.absOverlay, this.lumbarOverlay, this.gluteL, this.gluteR,
-      this.pelvisMesh, this.neckMesh, this.headMesh
-    );
-
-    // =====================================================================
+    this.athlete = buildAthlete(this.scene,this.torsoPivot,this.exMeta);
+    this.matHand = this.athlete.skin;
+    const cast = mesh => { mesh.castShadow = true; return mesh; };
     // ARTICULATED 3D HANDS WITH 5 DISTINCT DIGITS (2-Phalanx Fingers + Opposable Thumb)
     // Local hand coords: +Y = wrist->knuckles, +Z = PALM FACING (curl direction),
     // thumb sits at -side * X (side = +1 Left, side = -1 Right)
@@ -1949,16 +2159,7 @@ class IronLog3DStage {
       const inner = new THREE.Group();
       root.add(inner);
 
-      const palm = cast(new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.064, 0.024), this.matHand));
-      palm.position.set(0, 0.028, 0);
-      inner.add(palm);
-
-      // Subtle knuckle bridge for crisp anatomical read
-      const knuckleBar = cast(new THREE.Mesh(new THREE.CapsuleGeometry(0.013, 0.052, 6, 10), this.matKnuckle));
-      knuckleBar.rotation.z = Math.PI / 2;
-      knuckleBar.position.set(0, 0.058, 0.002);
-      inner.add(knuckleBar);
-
+      const palmCenter = new THREE.Vector3();
       // 4 spaced, graduated-length 2-phalanx fingers (Index -> Middle -> Ring -> Pinky)
       const fingerSpecs = [
         { x: -side * 0.025, len1: 0.028, len2: 0.022, r: 0.0076 }, // Index
@@ -1970,13 +2171,13 @@ class IronLog3DStage {
       for (const spec of fingerSpecs) {
         const p1Pivot = new THREE.Group();
         p1Pivot.position.set(spec.x, 0.060, 0.002);
-        const seg1 = cast(new THREE.Mesh(new THREE.CapsuleGeometry(spec.r, spec.len1, 5, 8), this.matHand));
+        const seg1 = cast(new THREE.Mesh(new THREE.CapsuleGeometry(spec.r, spec.len1, 9, 16), this.matHand));
         seg1.position.set(0, spec.len1 * 0.5 + spec.r * 0.4, 0);
         p1Pivot.add(seg1);
 
         const p2Pivot = new THREE.Group();
         p2Pivot.position.set(0, spec.len1 + spec.r * 0.7, 0);
-        const seg2 = cast(new THREE.Mesh(new THREE.CapsuleGeometry(spec.r * 0.9, spec.len2, 5, 8), this.matHand));
+        const seg2 = cast(new THREE.Mesh(new THREE.CapsuleGeometry(spec.r * 0.9, spec.len2, 9, 16), this.matHand));
         seg2.position.set(0, spec.len2 * 0.5 + spec.r * 0.3, 0);
         p2Pivot.add(seg2);
         p1Pivot.add(p2Pivot);
@@ -1988,13 +2189,13 @@ class IronLog3DStage {
       // Opposable 2-segment Thumb on medial side (-side * X)
       const thumbBase = new THREE.Group();
       thumbBase.position.set(-side * 0.036, 0.024, 0.008);
-      const tSeg1 = cast(new THREE.Mesh(new THREE.CapsuleGeometry(0.0092, 0.024, 5, 8), this.matHand));
+      const tSeg1 = cast(new THREE.Mesh(new THREE.CapsuleGeometry(0.0092, 0.024, 9, 16), this.matHand));
       tSeg1.position.set(0, 0.016, 0);
       thumbBase.add(tSeg1);
 
       const thumbTip = new THREE.Group();
       thumbTip.position.set(0, 0.030, 0);
-      const tSeg2 = cast(new THREE.Mesh(new THREE.CapsuleGeometry(0.0082, 0.020, 5, 8), this.matHand));
+      const tSeg2 = cast(new THREE.Mesh(new THREE.CapsuleGeometry(0.0082, 0.020, 9, 16), this.matHand));
       tSeg2.position.set(0, 0.013, 0);
       thumbTip.add(tSeg2);
       thumbBase.add(thumbTip);
@@ -2002,14 +2203,17 @@ class IronLog3DStage {
 
       root.userData = {
         side,
+        palmCenter,
         fingerJoints,
         thumbBase,
         thumbTip,
         setCurl: (curl) => {
           // Shift grip pocket directly onto bar/handle center (0,0,0) when closed grip!
-          inner.position.set(0, -0.044 * curl, -0.020 * curl);
-          const a1 = curl * 1.42;
-          const a2 = curl * 1.28;
+          inner.position.set(0, -.039*curl, -.024*curl);
+          palmCenter.copy(inner.position);
+          palmCenter.y+=.028;
+          const a1 = curl * 1.49;
+          const a2 = curl * 1.36;
           for (const fj of fingerJoints) {
             fj.p1Pivot.rotation.x = a1;
             fj.p2Pivot.rotation.x = a2;
@@ -2024,14 +2228,18 @@ class IronLog3DStage {
 
     this.handL = makeArticulatedHand(1);
     this.handR = makeArticulatedHand(-1);
+    this.handL.name = 'left-hand';
+    this.handR.name = 'right-hand';
 
     const makeShoe = () => {
       const g = new THREE.Group();
-      const matUpper = new THREE.MeshStandardMaterial({ color: 0x27272a, roughness: 0.65 });
-      const matSole = new THREE.MeshStandardMaterial({ color: 0x3b82f6, roughness: 0.45 });
-      const upper = cast(new THREE.Mesh(new THREE.BoxGeometry(0.088, 0.052, 0.185), matUpper));
+      const matUpper = new THREE.MeshStandardMaterial({ color: 0xfff8e6, roughness: 0.65 });
+      const matSole = new THREE.MeshStandardMaterial({ color: 0x22243b, roughness: 0.45 });
+      const upper = cast(new THREE.Mesh(new THREE.SphereGeometry(1,20,16), matUpper));
+      upper.scale.set(.056,.044,.109);
       upper.position.set(0, 0.002, 0.044);
-      const sole = cast(new THREE.Mesh(new THREE.BoxGeometry(0.094, 0.016, 0.194), matSole));
+      const sole = cast(new THREE.Mesh(new THREE.CylinderGeometry(1,1,.016,24), matSole));
+      sole.scale.set(.056,1,.11);
       sole.position.set(0, -0.029, 0.044);
       g.add(upper, sole);
       return g;
@@ -2041,46 +2249,80 @@ class IronLog3DStage {
     this.scene.add(this.handL, this.handR, this.shoeL, this.shoeR);
 
     // Sculpted Shoulder Delts, Joints & Tapered Limbs
-    const deltGeo = new THREE.SphereGeometry(0.068, 16, 14);
-    deltGeo.scale(1.02, 1.08, 0.92);
-    this.shoulderL = cast(new THREE.Mesh(deltGeo, this.matBody));
-    this.shoulderR = cast(new THREE.Mesh(deltGeo, this.matBody));
-    this.elbowL = sph(0.042, this.matLimb);
-    this.elbowR = sph(0.042, this.matLimb);
-    this.wristL = sph(0.032, this.matLimb);
-    this.wristR = sph(0.032, this.matLimb);
-    this.kneeL = sph(0.056, this.matBody);
-    this.kneeR = sph(0.056, this.matBody);
-    this.ankleL = sph(0.036, this.matLimb);
-    this.ankleR = sph(0.036, this.matLimb);
-
-    this.uArmL = cast(new THREE.Mesh(GEO_UARM_SCULPT, this.matLimb));
-    this.uArmR = cast(new THREE.Mesh(GEO_UARM_SCULPT, this.matLimb));
-    this.fArmL = cast(new THREE.Mesh(GEO_FARM_SCULPT, this.matLimb));
-    this.fArmR = cast(new THREE.Mesh(GEO_FARM_SCULPT, this.matLimb));
-    this.thighL = cast(new THREE.Mesh(GEO_THIGH_SCULPT, this.matBody));
-    this.thighR = cast(new THREE.Mesh(GEO_THIGH_SCULPT, this.matBody));
-    this.shinL = cast(new THREE.Mesh(GEO_SHIN_SCULPT, this.matLimb));
-    this.shinR = cast(new THREE.Mesh(GEO_SHIN_SCULPT, this.matLimb));
-
-    this.scene.add(
-      this.shoulderL, this.shoulderR, this.elbowL, this.elbowR, this.wristL, this.wristR,
-      this.kneeL, this.kneeR, this.ankleL, this.ankleR,
-      this.uArmL, this.uArmR, this.fArmL, this.fArmR,
-      this.thighL, this.thighR, this.shinL, this.shinR
-    );
   }
 
   _buildEquipment() {
-    const matEquip = new THREE.MeshStandardMaterial({ color: 0x3f3f46, roughness: 0.32, metalness: 0.72 });
-    const matPad = new THREE.MeshStandardMaterial({ color: 0x222228, roughness: 0.82, metalness: 0.05 });
-    const matBar = new THREE.MeshStandardMaterial({ color: 0xe4e4e7, metalness: 0.78, roughness: 0.22 });
-    const matPlate = new THREE.MeshStandardMaterial({ color: 0x1c1c22, roughness: 0.45, metalness: 0.35 });
-    const matRim = new THREE.MeshStandardMaterial({ color: 0x3b82f6, emissive: 0x1d4ed8, emissiveIntensity: 0.28, roughness: 0.3 });
-
-    const cast = (m) => { m.castShadow = true; m.receiveShadow = true; return m; };
-    const box = (w, h, d, m = matEquip) => cast(new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m));
-    const cyl = (rt, rb, h, m = matEquip, seg = 18) => cast(new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg), m));
+    const finish = (color,roughness,metalness=0) =>
+      new THREE.MeshStandardMaterial({color,roughness,metalness});
+    const matEquip = finish(0x41565d,.45,.23);
+    const matPad = finish(0x103f46,.77);
+    const matBar = finish(0xb7c7cb,.29,.39);
+    const matPlate = finish(0x22293a,.68,.05);
+    const matRim = finish(0xe64d23,.48,.09);
+    const matCable = finish(0x293d43,.57);
+    const cast = mesh => {
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      return mesh;
+    };
+    // Round the edges of upholstery and steel sections, keeping the original contact planes.
+    const shapes = new Map();
+    const box = (w,h,d,material=matEquip) => {
+      const radius = Math.min(material===matPad ? .038 : .014,Math.min(w,h,d)*.36);
+      const key = [w,h,d,radius].join('/');
+      if (!shapes.has(key)) {
+        const geometry = new THREE.BoxGeometry(w,h,d,5,5,5);
+        const {position,normal} = geometry.attributes;
+        const half = new THREE.Vector3(w,h,d).multiplyScalar(.5);
+        const core = half.clone().subScalar(radius);
+        const point = new THREE.Vector3(), edge = new THREE.Vector3();
+        for (let i=0;i<position.count;i++) {
+          point.fromBufferAttribute(position,i);
+          for (const axis of ['x','y','z']) {
+            const t = point[axis]/half[axis];
+            edge[axis] = Math.sign(t)*core[axis];
+            point[axis] = (t-Math.sign(t)*.2)/.8;
+          }
+          point.normalize();
+          normal.setXYZ(i,point.x,point.y,point.z);
+          point.multiplyScalar(radius).add(edge);
+          position.setXYZ(i,point.x,point.y,point.z);
+        }
+        shapes.set(key,geometry);
+      }
+      return cast(new THREE.Mesh(shapes.get(key),material));
+    };
+    const cyl = (rt,rb,h,material=matEquip,segments=32) =>
+      cast(new THREE.Mesh(new THREE.CylinderGeometry(rt,rb,h,Math.max(24,segments)),material));
+    function axle(parent,material,x,radius,length) {
+      const part = cyl(radius,radius,length,material,48);
+      part.rotation.z = Math.PI/2;
+      part.position.x = x;
+      parent.add(part);
+      return part;
+    }
+    function rim(parent,x,radius,thickness,material=matRim) {
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(radius,thickness,10,48),material);
+      ring.rotation.y = Math.PI/2;
+      ring.position.x = x;
+      parent.add(ring);
+    }
+    function stack(w,h,d,moving=false) {
+      const group = new THREE.Group();
+      const count = Math.round(h/.05);
+      const pitch = h/count;
+      for(let i=0;i<count;i++) {
+        const plate = box(w,pitch-.005,d,matPlate);
+        plate.position.y = (i-(count-1)/2)*pitch;
+        group.add(plate);
+      }
+      if (moving) {
+        const pin = box(.042,.023,d+.028,matRim);
+        pin.position.y = (count-1)*pitch/2;
+        group.add(pin);
+      }
+      return group;
+    }
 
     // Bench variants positioned flush against body surfaces with 0 intersection
     this.benchGroups = {};
@@ -2088,9 +2330,19 @@ class IronLog3DStage {
     const flat = new THREE.Group();
     const fp = box(0.32, 0.08, 1.18, matPad); fp.position.set(0, 0.40, 0);
     const fRail = box(0.08, 0.06, 1.06, matEquip); fRail.position.set(0, 0.33, 0);
-    const fl1 = box(0.38, 0.34, 0.07, matEquip); fl1.position.set(0, 0.17, 0.42);
-    const fl2 = box(0.38, 0.34, 0.07, matEquip); fl2.position.set(0, 0.17, -0.42);
-    flat.add(fp, fRail, fl1, fl2);
+    flat.add(fp,fRail);
+    for (const z of [-.42,.42]) {
+      const leg = box(.085,.31,.08);
+      leg.position.set(0,.19,z);
+      const base = box(.47,.055,.09);
+      base.position.set(0,.034,z);
+      flat.add(leg,base);
+      for(const x of [-.21,.21]) {
+        const foot = box(.071,.068,.097,matPlate);
+        foot.position.set(x,.034,z);
+        flat.add(foot);
+      }
+    }
     this.benchGroups.flat = flat;
     const wall = box(0.95,1.55,0.045,matEquip);
     wall.position.set(0,0.775,-0.145);
@@ -2184,6 +2436,74 @@ class IronLog3DStage {
 
     // Frame props
     this.frameGroups = {};
+    // Equipment specific to the current movement shares the solved joint positions.
+    this.machineUpdate = null;
+    const pattern = this.pattern;
+    const fixed = (part,x,y,z) => {
+      part.position.set(x,y,z);
+      this.scene.add(part);
+      return part;
+    };
+    const strut = () => fixed(cyl(.021,.021,1,matBar),0,0,0);
+    if (pattern==='pec_deck' || pattern==='chest_press_mach') {
+      fixed(box(.12,1.54,.15),0,.77,-.34);
+      fixed(box(.55,.065,.12),0,1.51,-.34);
+      const arms = [-1,1].map(sign=>{
+        const top = new THREE.Vector3(sign*.24,1.51,-.34);
+        const boom = strut(), upright = strut();
+        const pivot = fixed(cyl(.047,.047,.075,matRim),0,0,0);
+        return grip => {
+          pivot.position.copy(grip).setY(1.51);
+          placeSegment(boom,top,pivot.position,1);
+          placeSegment(upright,pivot.position,grip,1);
+        };
+      });
+      this.machineUpdate = (l,r) => { arms[0](r); arms[1](l); };
+    } else if (pattern==='hip_adduction' || pattern==='hip_abduction') {
+      const arms = [-1,1].map(sign=>{
+        const offset = sign*(pattern==='hip_adduction' ? -.09 : .09);
+        const pad = fixed(box(.057,.17,.17,matRim),0,0,0);
+        const link = strut(), support = strut();
+        const base = new THREE.Vector3(sign*.075,.27,0);
+        return knee => {
+          pad.position.copy(knee);
+          pad.position.x+=offset;
+          const joint = pad.position.clone().setY(.27);
+          placeSegment(link,base,joint,1);
+          placeSegment(support,joint,pad.position,1);
+        };
+      });
+      this.machineUpdate = (l,r,kl,kr) => { arms[0](kr); arms[1](kl); };
+    } else if (pattern==='lying_leg_curl' || pattern==='calf_seated') {
+      const lying = pattern==='lying_leg_curl';
+      const roller = fixed(cyl(.062,.062,.47,matRim),0,0,0);
+      roller.rotation.z=Math.PI/2;
+      const pivot = new THREE.Vector3(.24,lying ? .44 : .12,lying ? -.44 : .61);
+      const link = strut();
+      fixed(box(.055,pivot.y,.055),pivot.x,pivot.y/2,pivot.z);
+      this.machineUpdate = (l,r,kl,kr,al,ar) => {
+        if (lying) {
+          roller.position.addVectors(al,ar).multiplyScalar(.5);
+          const normal = new THREE.Vector3().subVectors(al,kl).normalize();
+          roller.position.y-=normal.z*.10;
+          roller.position.z+=normal.y*.10;
+        } else {
+          roller.position.addVectors(kl,kr).multiplyScalar(.5);
+          roller.position.y+=.116;
+          roller.position.z-=.096;
+        }
+        placeSegment(link,pivot,roller.position.clone().setX(.24),1);
+      };
+    } else if (pattern==='rack_pull') {
+      for (const sign of [-1,1]) {
+        fixed(box(.065,.49,.065),sign*.46,.245,-.12);
+        fixed(box(.065,.49,.065),sign*.46,.245,.40);
+        fixed(box(.078,.045,.62,matRim),sign*.46,.48,.14);
+      }
+    } else if (pattern==='inverted_row') {
+      fixed(cyl(.02,.02,.97,matBar),0,1.02,-.24).rotation.z=Math.PI/2;
+      for (const sign of [-1,1]) fixed(box(.06,1.02,.06),sign*.43,.51,-.24);
+    }
 
     // Squat Power Rack
     const sRack = new THREE.Group();
@@ -2224,8 +2544,8 @@ class IronLog3DStage {
     const cTop = box(0.10, 0.08, 0.58, matEquip); cTop.position.set(0, 2.02, 0.42);
     const cPulley = cyl(0.07, 0.07, 0.04, matRim, 20); cPulley.rotation.z = Math.PI / 2; cPulley.position.set(0, 1.98, 0.18);
     const cBase = box(0.56, 0.05, 0.88, matEquip); cBase.position.set(0, 0.025, 0.36);
-    this.cHighStack = box(0.34, 0.34, 0.15, matRim); this.cHighStack.position.set(0, 0.80, 0.62);
-    const cFixed = box(0.34, 0.52, 0.15, matPlate); cFixed.position.set(0, 0.28, 0.62);
+    this.cHighStack = stack(0.34, 0.34, 0.15, true); this.cHighStack.position.set(0, 0.80, 0.62);
+    const cFixed = stack(0.34, 0.52, 0.15); cFixed.position.set(0, 0.28, 0.62);
     cHigh.add(cPostL, cPostR, cTop, cPulley, cBase, this.cHighStack, cFixed);
     this.frameGroups.cable_high = cHigh;
 
@@ -2234,8 +2554,8 @@ class IronLog3DStage {
     const clPostL = box(0.06, 1.82, 0.06, matEquip); clPostL.position.set(0.20, 0.91, 0.72);
     const clPostR = box(0.06, 1.82, 0.06, matEquip); clPostR.position.set(-0.20, 0.91, 0.72);
     const clPulley = cyl(0.06, 0.06, 0.04, matRim, 16); clPulley.rotation.z = Math.PI / 2; clPulley.position.set(0, 0.26, 0.66);
-    this.cLowStack = box(0.32, 0.30, 0.14, matRim); this.cLowStack.position.set(0, 0.72, 0.72);
-    const clFixed = box(0.32, 0.46, 0.14, matPlate); clFixed.position.set(0, 0.25, 0.72);
+    this.cLowStack = stack(0.32, 0.30, 0.14, true); this.cLowStack.position.set(0, 0.72, 0.72);
+    const clFixed = stack(0.32, 0.46, 0.14); clFixed.position.set(0, 0.25, 0.72);
     cLow.add(clPostL, clPostR, clPulley, this.cLowStack, clFixed);
     this.frameGroups.cable_low = cLow;
 
@@ -2244,7 +2564,7 @@ class IronLog3DStage {
     [-0.86, 0.86].forEach((x) => {
       const p = box(0.08, 2.02, 0.08, matEquip); p.position.set(x, 1.01, 0.0);
       const b = box(0.28, 0.05, 0.44, matEquip); b.position.set(x, 0.025, 0.0);
-      const st = box(0.22, 0.42, 0.14, matPlate); st.position.set(x, 0.35, -0.06);
+      const st = stack(0.22, 0.42, 0.14); st.position.set(x, 0.35, -0.06);
       cDual.add(p, b, st);
     });
     this.frameGroups.cable_dual = cDual;
@@ -2258,8 +2578,8 @@ class IronLog3DStage {
     const eBase = box(0.54, 0.05, 1.04, matEquip); eBase.position.set(0, 0.025, -0.12);
     const eTowerL = box(0.06, 1.54, 0.06, matEquip); eTowerL.position.set(0.22, 0.77, -0.58);
     const eTowerR = box(0.06, 1.54, 0.06, matEquip); eTowerR.position.set(-0.22, 0.77, -0.58);
-    this.extStackMove = box(0.32, 0.30, 0.14, matRim); this.extStackMove.position.set(0, 0.72, -0.58);
-    const eStackFixed = box(0.32, 0.44, 0.14, matPlate); eStackFixed.position.set(0, 0.24, -0.58);
+    this.extStackMove = stack(0.32, 0.30, 0.14, true); this.extStackMove.position.set(0, 0.72, -0.58);
+    const eStackFixed = stack(0.32, 0.44, 0.14); eStackFixed.position.set(0, 0.24, -0.58);
     const ePivotHub = cyl(0.065, 0.065, 0.46, matEquip, 20); ePivotHub.rotation.z = Math.PI / 2; ePivotHub.position.set(0, 0.52, 0.32);
     [-0.25, 0.25].forEach((x) => {
       const h = cyl(0.018, 0.018, 0.28, matBar, 12); h.rotation.x = Math.PI / 2; h.position.set(x, 0.52, -0.02);
@@ -2292,6 +2612,31 @@ class IronLog3DStage {
     const bHandle = cyl(0.02, 0.02, 0.48, matBar, 12); bHandle.rotation.z = Math.PI / 2; bHandle.position.set(0, 1.04, 0.36);
     const bWheel = cyl(0.22, 0.22, 0.07, matPlate, 24); bWheel.rotation.z = Math.PI / 2; bWheel.position.set(0, 0.34, 0.30);
     bike.add(bBase, bSeat, bStem, bFront, bHandle, bWheel);
+    for(const side of [-1,1]){
+      const hub = new THREE.Group();
+      hub.position.copy(bWheel.position);
+      rim(hub,side*.037,.17,.009);
+      axle(hub,matBar,side*.043,.062,.018);
+      bike.add(hub);
+    }
+    if (pattern==='bike') {
+      const crankCenter = new THREE.Vector3(0,.398,.106);
+      const spindle = axle(bike,matEquip,0,.042,.24);
+      spindle.position.copy(crankCenter);
+      const cranks = [-1,1].map(sign=>{
+        const hub = crankCenter.clone().setX(sign*.116);
+        const crank = cyl(.015,.015,1,matBar);
+        const pedal = box(.134,.026,.106,matPlate);
+        bike.add(crank,pedal);
+        return ankle=>{
+          pedal.position.copy(ankle);
+          pedal.position.y-=.045;
+          pedal.position.z+=.046;
+          placeSegment(crank,hub,pedal.position,1);
+        };
+      });
+      this.machineUpdate = (l,r,kl,kr,al,ar)=>{cranks[0](ar);cranks[1](al);};
+    }
     this.frameGroups.bike = bike;
 
     // Rowing Machine
@@ -2299,6 +2644,31 @@ class IronLog3DStage {
     const rRail = box(0.12, 0.08, 1.38, matEquip); rRail.position.set(0, 0.18, -0.05);
     const rWheel = cyl(0.20, 0.20, 0.12, matRim, 22); rWheel.rotation.z = Math.PI / 2; rWheel.position.set(0, 0.38, 0.54);
     rower.add(rRail, rWheel);
+    const housing = new THREE.Group();
+    housing.position.copy(rWheel.position);
+    for (const side of [-1,1]) {
+      axle(housing,matEquip,side*.061,.179,.016);
+      rim(housing,side*.071,.133,.006,matBar);
+      axle(housing,matPlate,side*.074,.073,.022);
+      const foot = box(.44,.18,.072);
+      foot.position.set(0,.09,side*.55);
+      rower.add(foot);
+    }
+    rower.add(housing);
+    if (pattern==='rowing_mach') {
+      const seat = box(.29,.061,.235,matPad);
+      rower.add(seat);
+      for (const x of [-.14,.14]) {
+        const plate = box(.13,.052,.255,matEquip);
+        plate.position.set(x,.244,.477);
+        plate.rotation.x=-.73;
+        rower.add(plate);
+      }
+      this.machineUpdate = (l,r,kl,kr,al,ar,hip)=>{
+        seat.position.copy(hip);
+        seat.position.y-=.11;
+      };
+    }
     this.frameGroups.rower = rower;
 
     // Treadmill
@@ -2308,11 +2678,27 @@ class IronLog3DStage {
     const tPostR = box(0.06, 1.04, 0.06, matEquip); tPostR.position.set(-0.29, 0.56, 0.52);
     const tCons = box(0.64, 0.14, 0.18, matEquip); tCons.position.set(0, 1.08, 0.52);
     tread.add(tDeck, tPostL, tPostR, tCons);
+    for (const sign of [-1,1]) {
+      const rail = box(.057,.08,1.37);
+      rail.position.set(.316*sign,.051,0);
+      const grip = box(.046,.053,.39,matPlate);
+      grip.position.set(.29*sign,.98,.36);
+      tread.add(rail,grip);
+    }
+    const consolePanel = box(.34,.19,.043,matPlate);
+    consolePanel.position.set(0,1.198,.53);
+    consolePanel.rotation.x=.38;
+    const display = box(.271,.121,.014,matPad);
+    display.position.z=-.023;
+    const stopButton = box(.072,.025,.028,matRim);
+    stopButton.position.set(0,1.09,.427);
+    consolePanel.add(display);
+    tread.add(consolePanel,stopButton);
     this.frameGroups.treadmill = tread;
     const ropeGeometry = new THREE.BufferGeometry();
     ropeGeometry.setAttribute('position',new THREE.BufferAttribute(new Float32Array(3*49),3));
-    this.skipRope = new THREE.Line(ropeGeometry,new THREE.LineBasicMaterial({color:0x38bdf8}));
-    this.fork = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(),new THREE.Vector3(),new THREE.Vector3()]),new THREE.LineBasicMaterial({color:0x7fb4dc}));
+    this.skipRope = new THREE.Line(ropeGeometry,new THREE.LineBasicMaterial({color:0xe64d23}));
+    this.fork = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(),new THREE.Vector3(),new THREE.Vector3()]),new THREE.LineBasicMaterial({color:0x293d43}));
     this.fork.frustumCulled=false;
     this.scene.add(this.fork);
     this.skipRope.frustumCulled=false;
@@ -2331,17 +2717,41 @@ class IronLog3DStage {
       this.scene.add(g);
     });
 
-    // Olympic Barbell (Cobalt Blue bumper trim rings!)
+    // Barbell sleeves, bumpers and locking collars
     this.barbellProp = new THREE.Group();
-    const bBar = cyl(0.017, 0.017, 1.68, matBar, 14); bBar.rotation.z = Math.PI / 2;
-    this.barbellProp.add(bBar);
-    [-0.58, 0.58].forEach((x) => {
-      const collar = cyl(0.032, 0.032, 0.03, matBar, 14); collar.rotation.z = Math.PI / 2; collar.position.x = x * 0.91;
-      const pMain = cyl(0.215, 0.215, 0.048, matPlate, 28); pMain.rotation.z = Math.PI / 2; pMain.position.x = x;
-      const pOuter = new THREE.Mesh(new THREE.TorusGeometry(0.182, 0.013, 10, 28), matRim);
-      pOuter.rotation.y = Math.PI / 2; pOuter.position.x = x + (x > 0 ? 0.025 : -0.025);
-      this.barbellProp.add(collar, pMain, pOuter);
-    });
+    if (/EZ[- ]Bar/i.test(this.exMeta.name)) {
+      for (const sign of [-1,1]) {
+        const points = [[0,0],[.078,0],[.17,.031],[.25,-.018],[.35,.015],[.43,0],[.69,0]];
+        let last = new THREE.Vector3();
+        for(const [x,y] of points.slice(1)){
+          const end = new THREE.Vector3(sign*x,y,0);
+          const section = cyl(.015,.015,1,matBar);
+          placeSegment(section,last,end,1);
+          this.barbellProp.add(section);
+          last=end;
+        }
+      }
+    } else {
+      const shaft = cyl(.017,.017,1.68,matBar);
+      shaft.rotation.z = Math.PI/2;
+      this.barbellProp.add(shaft);
+    }
+    for (const sign of [-1,1]) {
+      const bar = this.barbellProp;
+      axle(bar,matEquip,sign*.53,.043,.037);
+      axle(bar,matBar,sign*.675,.027,.27);
+      axle(bar,matPlate,sign*.588,.207,.078);
+      rim(bar,sign*.588,.206,.01,matPlate);
+      for(const face of [.548,.628]) {
+        rim(bar,sign*face,.177,.007);
+        rim(bar,sign*face,.137,.004,matEquip);
+        axle(bar,matEquip,sign*face,.081,.009);
+        axle(bar,matBar,sign*face,.055,.016);
+      }
+      axle(bar,matRim,sign*.654,.046,.032);
+      axle(bar,matPlate,sign*.812,.023,.008);
+    }
+    if (/EZ[- ]Bar/i.test(this.exMeta.name)) this.barbellProp.scale.set(.94,.6,.6);
     this.scene.add(this.barbellProp);
 
     // Wide Angled Lat Pulldown Bar
@@ -2373,15 +2783,21 @@ class IronLog3DStage {
     this.dHandleR = makeDHandle();
     this.scene.add(this.dHandleL, this.dHandleR);
 
-    // Hex Dumbbells (Cobalt accents)
+    // Round rubber heads with a recessed metal hub and textured grip.
     const makeDB = () => {
       const g = new THREE.Group();
-      const h = cyl(0.016, 0.016, 0.24, matBar, 10); h.rotation.z = Math.PI / 2;
-      const p1 = cyl(0.068, 0.068, 0.046, matPlate, 6); p1.rotation.z = Math.PI / 2; p1.position.x = -0.092;
-      const r1 = cyl(0.052, 0.052, 0.050, matRim, 6); r1.rotation.z = Math.PI / 2; r1.position.x = -0.092;
-      const p2 = p1.clone(); p2.position.x = 0.092;
-      const r2 = r1.clone(); r2.position.x = 0.092;
-      g.add(h, p1, r1, p2, r2);
+      axle(g,matBar,0,.015,.23);
+      axle(g,matEquip,0,.016,.104);
+      for(const side of [-1,1]) {
+        axle(g,matBar,side*.065,.023,.018);
+        axle(g,matPlate,side*.107,.081,.069);
+        rim(g,side*.137,.073,.009,matPlate);
+        rim(g,side*.078,.073,.009,matPlate);
+        rim(g,side*.143,.057,.004);
+        axle(g,matEquip,side*.143,.043,.007);
+        axle(g,matBar,side*.149,.022,.008);
+        axle(g,matPlate,side*.154,.012,.004);
+      }
       return g;
     };
     this.dbL = makeDB();
@@ -2390,13 +2806,20 @@ class IronLog3DStage {
     this.dbGoblet.rotation.z = Math.PI / 2;
     this.scene.add(this.dbL, this.dbR, this.dbGoblet);
 
-    // Kettlebell (Body + Handle Loop!)
     this.kbProp = new THREE.Group();
-    const kbBall = cast(new THREE.Mesh(new THREE.SphereGeometry(0.105, 18, 16), matPlate));
-    kbBall.position.y = -0.095;
-    const kbRing = new THREE.Mesh(new THREE.TorusGeometry(0.068, 0.016, 10, 20), matRim);
-    kbRing.position.y = 0.005;
-    this.kbProp.add(kbBall, kbRing);
+    const bell = cast(new THREE.Mesh(new THREE.SphereGeometry(.111,36,24),matPad));
+    bell.position.y = -.136;
+    bell.scale.y = .93;
+    const loop = new THREE.CatmullRomCurve3([
+      [-.072,-.086],[-.102,-.03],[-.084,.004],[0,.008],[.084,.004],[.102,-.03],[.072,-.086]
+    ].map(([x,y])=>new THREE.Vector3(x,y,0)));
+    const handle = cast(new THREE.Mesh(new THREE.TubeGeometry(loop,40,.017,14,false),matEquip));
+    const sole = cyl(.076,.074,.019,matPlate);
+    sole.position.y = -.222;
+    const badge = cyl(.044,.044,.011,matRim);
+    badge.rotation.x = Math.PI/2;
+    badge.position.set(0,-.136,.105);
+    this.kbProp.add(bell,handle,sole,badge);
     this.scene.add(this.kbProp);
 
     // Ab Wheel (Dual Grip Axle + Wheel!)
@@ -2404,58 +2827,17 @@ class IronLog3DStage {
     const awWheel = cyl(0.10, 0.10, 0.055, matRim, 22); awWheel.rotation.z = Math.PI / 2;
     const awBar = cyl(0.016, 0.016, 0.34, matBar, 12); awBar.rotation.z = Math.PI / 2;
     this.abWheelProp.add(awWheel, awBar);
+    for (const sign of [-1,1]) {
+      rim(this.abWheelProp,sign*.021,.094,.014,matPlate);
+      axle(this.abWheelProp,matEquip,sign*.033,.059,.011);
+      axle(this.abWheelProp,matPad,sign*.111,.021,.112);
+    }
     this.scene.add(this.abWheelProp);
 
     // Dynamic tension cables (3D solid thin cylinders — far more visible than 1px WebGL lines!)
-    this.cableMeshL = new THREE.Mesh(new THREE.CylinderGeometry(0.0065, 0.0065, 1, 8), matBar);
-    this.cableMeshR = new THREE.Mesh(new THREE.CylinderGeometry(0.0065, 0.0065, 1, 8), matBar);
+    this.cableMeshL = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.007, 1, 12), matCable);
+    this.cableMeshR = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.007, 1, 12), matCable);
     this.scene.add(this.cableMeshL, this.cableMeshR);
-  }
-
-  _applyMuscleHighlights() {
-    const prim = normalizeMuscleKey(this.exMeta.muscle);
-    const secs = new Set((this.exMeta.secondary || []).map(normalizeMuscleKey));
-
-    const pickMat = (keys, fallback) => {
-      if (keys.some((k) => k === prim)) return this.matPrimary;
-      if (keys.some((k) => secs.has(k))) return this.matSecondary;
-      return fallback;
-    };
-
-    const chestMat = pickMat(['chest'], this.matBody);
-    this.pecL.material = chestMat;
-    this.pecR.material = chestMat;
-
-    const backMat = pickMat(['lats', 'upper_back'], this.matBody);
-    this.latL.material = backMat;
-    this.latR.material = backMat;
-
-    this.absOverlay.material = pickMat(['abs'], this.matBody);
-    this.lumbarOverlay.material = pickMat(['lower_back'], this.matBody);
-
-    const gluteMat = pickMat(['glutes'], this.matBody);
-    this.gluteL.material = gluteMat;
-    this.gluteR.material = gluteMat;
-
-    const shMat = pickMat(['shoulders'], this.matBody);
-    this.shoulderL.material = shMat;
-    this.shoulderR.material = shMat;
-
-    const uArmMat = pickMat(['biceps', 'triceps'], this.matLimb);
-    this.uArmL.material = uArmMat;
-    this.uArmR.material = uArmMat;
-
-    const fArmMat = pickMat(['forearms'], this.matLimb);
-    this.fArmL.material = fArmMat;
-    this.fArmR.material = fArmMat;
-
-    const thighMat = pickMat(['quads', 'hamstrings'], this.matBody);
-    this.thighL.material = thighMat;
-    this.thighR.material = thighMat;
-
-    const shinMat = pickMat(['calves'], this.matLimb);
-    this.shinL.material = shinMat;
-    this.shinR.material = shinMat;
   }
 
   _updateFrame(phaseU) {
@@ -2478,10 +2860,6 @@ class IronLog3DStage {
     const tension = isCyclic
       ? 0.42 + 0.50 * Math.abs(Math.sin(p * Math.PI * 2))
       : 0.25 + 0.75 * p;
-    if (this.matPrimary) {
-      this.matPrimary.emissiveIntensity = 0.22 + tension * 0.62;
-    }
-
     // Orient Torso from hipCenter -> shoulderCenter
     const torsoUp = new THREE.Vector3().subVectors(pose.shoulderCenter, pose.hipCenter).normalize();
     const torsoRight = new THREE.Vector3().crossVectors(torsoUp, pose.torsoForward);
@@ -2509,6 +2887,7 @@ class IronLog3DStage {
     solveIK(hpL, pose.ankleL, L_THIGH, L_SHIN, pose.kneePoleL, knL, akL);
     solveIK(hpR, pose.ankleR, L_THIGH, L_SHIN, pose.kneePoleR, knR, akR);
 
+    this.machineUpdate?.(wrL,wrR,knL,knR,akL,akR,pose.hipCenter);
     this.fork.visible=!!pose.fork;
     if(pose.fork) {
       const positions=this.fork.geometry.attributes.position;
@@ -2525,26 +2904,9 @@ class IronLog3DStage {
       }
       pos.needsUpdate=true;
     }
-    this.shoulderL.position.copy(shL);
-    this.shoulderR.position.copy(shR);
-    this.elbowL.position.copy(elL);
-    this.elbowR.position.copy(elR);
-    this.wristL.position.copy(wrL);
-    this.wristR.position.copy(wrR);
-    this.kneeL.position.copy(knL);
-    this.kneeR.position.copy(knR);
-    this.ankleL.position.copy(akL);
-    this.ankleR.position.copy(akR);
-
-    // Sculpted LatheGeometry limbs locked cleanly between joints
-    placeSculptedLimb(this.uArmL, shL, elL, torsoFwd);
-    placeSculptedLimb(this.uArmR, shR, elR, torsoFwd);
-    placeSculptedLimb(this.fArmL, elL, wrL, torsoFwd);
-    placeSculptedLimb(this.fArmR, elR, wrR, torsoFwd);
-    placeSculptedLimb(this.thighL, hpL, knL, torsoFwd);
-    placeSculptedLimb(this.thighR, hpR, knR, torsoFwd);
-    placeSculptedLimb(this.shinL, knL, akL, torsoFwd);
-    placeSculptedLimb(this.shinR, knR, akR, torsoFwd);
+    this.torsoPivot.scale.y = pose.shoulderCenter.distanceTo(pose.hipCenter)/.443;
+    this.athlete.leftLeg(hpL,knL,akL,torsoFwd);
+    this.athlete.rightLeg(hpR,knR,akR,torsoFwd);
 
     // =====================================================================
     // ARTICULATED HAND & FINGER GRIP ORIENTATION (Overhand / Underhand / Neutral / Flat)
@@ -2554,9 +2916,10 @@ class IronLog3DStage {
     this.handL.position.copy(wrL);
     this.handR.position.copy(wrR);
 
-    const isFloorFlat = (this.pattern === 'mountain_climber' || this.pattern === 'pushup' || this.pattern === 'plank' || (this.pattern === 'burpee' && wrL.y < 0.12));
+    const isFloorFlat = ['mountain_climber','pushup','plank'].includes(this.pattern);
+    const floorBlend = this.pattern === 'burpee' ? 1-THREE.MathUtils.smoothstep(p,0,.38) : 0;
     const gripMode = isFloorFlat ? 'flat_palm' : this.gripSpec.mode;
-    const fingerCurl = gripMode === 'flat_palm' ? 0.08 : 1.0;
+    const fingerCurl = gripMode === 'flat_palm' || this.pattern==='burpee' ? .08 : 1;
     this.handL.userData.setCurl(fingerCurl);
     this.handR.userData.setCurl(fingerCurl);
 
@@ -2570,50 +2933,61 @@ class IronLog3DStage {
         return;
       }
 
-      // Determine desired palm normal (local +Z, direction fingers curl toward) per anatomical grip!
-      let palmHint = new THREE.Vector3();
+      // Align the hand's local X with the handle. A world-space palm hint
+      // changes sign when the arm passes through it, flipping the wrist.
+      if (this.pattern === 'bicycle_crunch') {
+        // Hands stay beside the temples as the shoulders rotate.
+        handObj.quaternion.copy(this.torsoPivot.quaternion);
+        handObj.rotateY(-side*Math.PI/2);
+        return;
+      }
+      if (this.pattern === 'clean_press') {
+        // Rotate with the bar turnover from the pull into the front rack.
+        const turnover = THREE.MathUtils.smoothstep(p,.24,.60);
+        const press = THREE.MathUtils.smoothstep(p,.68,1);
+        handObj.quaternion.setFromAxisAngle(torsoRight,2.96*(1-turnover)-.37*turnover*(1-press));
+        return;
+      }
+      const handle = torsoRight.clone();
+      const normal = new THREE.Vector3();
+      const along = fDir.clone();
       if (gripMode === 'neutral') {
-        // Palms face INWARD toward body centerline (-side * torsoRight)
-        palmHint.copy(torsoRight).multiplyScalar(-side);
-      } else if (gripMode === 'underhand') {
-        // Supinated: palms face UP/TOWARD torsoFront (thumbs point outward!)
-        if (this.pattern === 'pullup' || this.pattern === 'pulldown' || this.pattern === 'dead_hang') {
-          palmHint.copy(torsoFwd).negate(); // overhead chin-up: palms face face/back (-Z)
-        } else if (this.pattern === 'bench_bb' || this.pattern === 'incline_bb' || this.pattern === 'decline_bb') {
-          palmHint.copy(torsoUp); // reverse-grip bench: palms face toward head
-        } else {
-          // Curls / Yates Row / Underhand: palms face UP (+Y) + slightly toward torsoFront
-          palmHint.copy(torsoUp).multiplyScalar(0.75).addScaledVector(torsoFwd, 0.65).normalize();
+        if (this.pattern==='pulldown') {
+          // A V-bar's two handles keep a fixed spacing and rotate together.
+          along.set(0,1,.38+.30*p).normalize();
         }
+        normal.copy(torsoRight).multiplyScalar(-side);
+        handle.crossVectors(along,normal);
+        if (handle.lengthSq()<1e-6) handle.copy(torsoFwd);
+        handle.normalize();
+        normal.crossVectors(handle,along).normalize();
       } else {
-        // Overhand (Pronated): palms face DOWN/AWAY (thumbs point inward!)
-        if (this.pattern === 'bench_bb' || this.pattern === 'close_bench' || this.pattern === 'bench_db' || this.pattern === 'incline_bb' || this.pattern === 'incline_db' || this.pattern === 'decline_bb' || this.pattern === 'floor_press' || this.pattern === 'skullcrusher') {
-          palmHint.copy(torsoUp).negate(); // supine pressing: fingers curl toward feet (-torsoUp), thumbs inward!
-        } else if (this.pattern === 'pullup' || this.pattern === 'pulldown' || this.pattern === 'dead_hang' || this.pattern === 'ohp_bb' || this.pattern === 'ohp_seated' || this.pattern === 'clean_press' || this.pattern === 'hanging_leg_raise') {
-          palmHint.copy(torsoFwd); // overhead overhand: palms face forward (+Z), thumbs inward!
-        } else {
-          // Deadlift / Row / Pushdown / Shrug / Squat: palms face toward body/down (-torsoFwd)
-          palmHint.copy(torsoFwd).negate().addScaledVector(torsoUp, -0.35).normalize();
-        }
+        if (gripMode === 'underhand') handle.negate();
+        normal.crossVectors(handle,along);
+        if (normal.lengthSq()<1e-6) normal.copy(torsoUp);
+        normal.normalize();
+        // Transverse bars stay parallel to the shoulder line. Free hands
+        // follow the forearm even when the elbows move laterally.
+        const rigid = ['barbell','lat_bar','cable_bar'].includes(pose.weightType);
+        if (rigid) along.crossVectors(normal,handle).normalize();
+        else handle.crossVectors(along,normal).normalize();
       }
-
-      // Project palmHint perpendicular to forearm direction fDir (local +Y)
-      const hZ = palmHint.clone().addScaledVector(fDir, -palmHint.dot(fDir));
-      if (hZ.lengthSq() < 1e-4) {
-        hZ.copy(torsoFwd).addScaledVector(fDir, -torsoFwd.dot(fDir));
-        if (hZ.lengthSq() < 1e-4) hZ.set(0, 0, 1);
+      handObj.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(handle,along,normal));
+      if (floorBlend) {
+        const flat = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1,0,0),Math.PI/2);
+        handObj.quaternion.slerp(flat,floorBlend);
       }
-      hZ.normalize();
-      const hX = new THREE.Vector3().crossVectors(fDir, hZ).normalize();
-      handObj.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(hX, fDir, hZ));
     };
 
     orientArticulatedHand(this.handL, fDirL, 1);
     orientArticulatedHand(this.handR, fDirR, -1);
+    this.athlete.leftArm(shL,elL,wrL,torsoFwd,this.handL);
+    this.athlete.rightArm(shR,elR,wrR,torsoFwd,this.handR);
 
     // Orient athletic shoes
     const orientShoe = (shoeObj, hp, kn, ak, kneePole) => {
       shoeObj.position.copy(ak);
+      if (this.pattern==='bike') { shoeObj.rotation.set(0,0,0); return; }
       if (NON_FLAT_SHOE_PATTERNS.has(this.pattern) || ak.y > 0.18) {
         const sUp = new THREE.Vector3().subVectors(kn, ak).normalize();
         const ant = new THREE.Vector3().subVectors(kneePole, ak);
@@ -2633,6 +3007,10 @@ class IronLog3DStage {
     orientShoe(this.shoeL, hpL, knL, akL, pose.kneePoleL);
     orientShoe(this.shoeR, hpR, knR, akR, pose.kneePoleR);
 
+    if (this.pattern==='calf_standing' || this.pattern==='calf_seated') {
+      for (const shoe of [this.shoeL,this.shoeR]) shoe.rotation.set(.56*p,0,0);
+    }
+
     // Toggle Benches, Bench Rack & Machine Frames
     Object.entries(this.benchGroups).forEach(([k, g]) => { g.visible = pose.bench === k; });
     Object.entries(this.frameGroups).forEach(([k, g]) => { g.visible = pose.frame === k; });
@@ -2646,13 +3024,13 @@ class IronLog3DStage {
       const extAng = pose.extAngle !== undefined ? pose.extAngle : 0.6;
       this.extLeverGroup.rotation.x = -extAng;
       if (this.extRoller) this.extRoller.position.z = pose.extIsExt ? 0.065 : -0.065;
-      if (this.extStackMove) this.extStackMove.position.y = 0.64 + p * 0.36;
+      if (this.extStackMove) this.extStackMove.position.y = 0.65 + p * 0.36;
     }
     if (pose.frame === 'cable_high' && this.cHighStack) {
-      this.cHighStack.position.y = 0.72 + p * 0.42;
+      this.cHighStack.position.y = 0.73 + p * 0.42;
     }
     if (pose.frame === 'cable_low' && this.cLowStack) {
-      this.cLowStack.position.y = 0.62 + p * 0.36;
+      this.cLowStack.position.y = 0.65 + p * 0.36;
     }
 
     // Weight & Cable Handle Props locked strictly to grip positions (ZERO empty hands!)
@@ -2700,14 +3078,15 @@ class IronLog3DStage {
           : pose.frame === 'cable_high'
             ? new THREE.Vector3(0, 1.98, 0.18)
             : new THREE.Vector3(0, 0.26, 0.66));
-      placeSculptedLimb(this.cableMeshL, anchorL, pose.cableTargetL);
+      const attachment = ['lat_bar','cable_bar'].includes(pose.weightType) ? barMid : pose.cableTargetL;
+      placeSegment(this.cableMeshL, anchorL, attachment, 1);
     }
     this.cableMeshR.visible = Boolean(pose.cableTargetR);
     if (this.cableMeshR.visible) {
       const anchorR = pose.cableAnchor
         ? new THREE.Vector3(-pose.cableAnchor.x, pose.cableAnchor.y, pose.cableAnchor.z)
         : new THREE.Vector3(-0.86, 1.35, 0);
-      placeSculptedLimb(this.cableMeshR, anchorR, pose.cableTargetR);
+      placeSegment(this.cableMeshR, anchorR, pose.cableTargetR, 1);
     }
 
     if (this.controls) {
@@ -2742,7 +3121,7 @@ class IronLog3DStage {
       points.push([x,y],[u,v]);
       paths.push(`<path d="M${x} ${y}L${u} ${v}" stroke="${color}" stroke-width="${r}"/>`);
     };
-    const bar='#e3a549';
+    const bar='#cb441c';
     if(pose.bench==='flat') add(new V(0,.42,-.58),new V(0,.42,.58),.07,'#536482');
     if(pose.bench==='jump_box') add(new V(0,.18,.30),new V(0,.18,.48),.36,'#536482');
     if(pose.bench==='wall') add(new V(0,0,-.16),new V(0,1.5,-.16),.03,'#536482');
@@ -2750,12 +3129,12 @@ class IronLog3DStage {
     for (const side of ['L','R']){
       const sign=side==='L'?1:-1;
       if(sign<0) {
-        add(h,s,.19,'#7496c0');
+        add(h,s,.19,'#164e50');
         const head=s.clone().addScaledVector(axis,.18);
-        add(s,head,.065,'#7496c0');
-        add(head,head,.19,'#aec8e6');
+        add(s,head,.065,'#164e50');
+        add(head,head,.19,'#b97450');
       }
-      const color=sign>0?'#507db1':'#65deee';
+      const color=sign>0?'#465864':'#247777';
       for(const arm of [true,false]){
         const origin=(arm?s:h).clone().addScaledVector(across,sign*(arm?.19:.105));
         const joint=new V(), end=new V();
@@ -2764,7 +3143,7 @@ class IronLog3DStage {
         add(arm?s:h,origin,.08,color);
         add(origin,joint,arm?.066:.09,color);
         add(joint,end,arm?.053:.07,color);
-        add(joint,joint,.048,'#e3f4ff');
+        add(joint,joint,.048,'#b97450');
         if(arm && (pose.weightType==='dumbbells'||(pose.weightType==='dumbbell_single'&&sign<0)))add(end,end,.13,bar);
       }
     }
@@ -2784,6 +3163,7 @@ window.IRONLOG_3D = {
   mount: (el, exMeta, opts) => stageInstance.mount(el, exMeta, opts),
   setCameraPreset: (preset) => stageInstance.setCameraPreset(preset),
   setTheme: (theme) => stageInstance.setTheme(theme),
+  setHighlight: enabled => stageInstance.athlete?.setHighlight(enabled),
   togglePause: () => stageInstance.togglePause(),
   setSpeed: (sp) => stageInstance.setSpeed(sp),
   setPhase: (u) => stageInstance.setPhase(u),

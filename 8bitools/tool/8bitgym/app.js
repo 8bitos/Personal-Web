@@ -2654,7 +2654,7 @@
 
   function renderAnimationStatus(status) {
     const labels = {
-      verified: ['✓', say('3D · Ditinjau visual', '3D · Visually reviewed')],
+      verified: ['◫', say('3D · Cuplikan ditinjau', '3D · Keyframes reviewed')],
       approximate: ['!', say('3D · Belum ditinjau', '3D · Not yet reviewed')],
       missing: ['–', say('Belum ada animasi 3D', 'No 3D animation yet')],
     };
@@ -3469,6 +3469,7 @@
     const reference = entry.referenceId ? `<p class="muted">${say('Referensi pilihan','Selected reference')} · ${esc(exMeta.name)}</p>` : '';
     let mode = status==='verified' && !window.matchMedia('(prefers-reduced-motion: reduce)').matches ? '3d' : pattern ? 'frames' : 'muscles';
     let demoSpeed = 1;
+    let highlight = true;
 
     const renderBody = () => {
       const modes = [
@@ -3496,6 +3497,11 @@
       if (mode === '3d') {
         const muscleTitle = String(exMeta.muscle || 'MUSCLE').toUpperCase();
         stageHtml = `
+          <label class="muscle-switch"><input id="demoHighlight" type="checkbox" ${highlight ? 'checked' : ''}>
+            ${say('Sorot otot','Highlight muscles')}
+            <span>${say('Utama','Primary')}</span>
+            <span>${say('Pendukung','Secondary')}</span>
+          </label>
           <div class="demo-stage">
             <div class="demo-3d-box" id="demo3dMount">
               <div class="demo-cam-overlay">
@@ -3591,6 +3597,10 @@
 
       if (mode === '3d') {
         const rangeEl = document.getElementById('demo3dPhaseRange');
+        document.getElementById('demoHighlight').onchange = event => {
+          highlight = event.target.checked;
+          window.IRONLOG_3D?.setHighlight(highlight);
+        };
         const pauseBtn = document.getElementById('demo3dPauseBtn');
         const phaseTxt = document.getElementById('demo3dPhaseTxt');
         const tensionFill = document.getElementById('demo3dTensionFill');
@@ -3606,7 +3616,7 @@
           try {
             if (!d3) throw Error('WebGL');
             d3.mount(mountEl, exMeta, {
-              speed: demoSpeed,
+              speed: demoSpeed, highlight,
               onFrame: (info) => {
                 if (rangeEl && document.activeElement !== rangeEl) {
                   rangeEl.value = Math.round((info.phase || 0) * 100);
