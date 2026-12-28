@@ -85,3 +85,139 @@ test('service worker cleanup keeps caches belonging to other apps',async () => {
   await done;
   assert.deepEqual(removed,['8bitgym-v40']);
 });
+
+const minute = 60000;
+const start = Date.parse('2026-12-21T19:00:00+08:00');
+const last = start + 90 * minute;
+function session() {
+  return {startedAt:start, exercises:[{sets:[
+    {completed:true, completedAt:last},
+    {completed:true, completedAt:start+minute},
+    {completed:false, completedAt:last+minute}
+  ]}]};
+}
+
+test('idle reminder respects threshold, snooze and preferences', () => {
+  const wk = session();
+  assert.equal(tr.workoutClock(wk, {}, last+15*minute-1).remind,false);
+  assert.equal(tr.workoutClock(wk, {}, last+15*minute).remind,true);
+  assert.equal(tr.workoutClock(wk, {reminderMinutes:0}, last+15*minute).remind,false);
+  assert.equal(tr.workoutClock(wk, {reminderMinutes:10}, last+10*minute).remind,true);
+  wk.reminded = true;
+  assert.equal(tr.workoutClock(wk, {}, last+20*minute).remind,false);
+  assert.equal(tr.workoutClock(wk, {}, last+30*minute).prompt,true);
+  wk.lastActivityAt = last+29*minute;
+  assert.equal(tr.workoutClock(wk, {}, last+30*minute).prompt,false);
+});
+
+test('next-day finish preserves start and latest checked set across reload', () => {
+  const wk = JSON.parse(JSON.stringify(session()));
+  const tomorrow = start+24*60*minute;
+  const clock = tr.workoutClock(wk, {}, tomorrow);
+  assert.equal(clock.last,last);
+  assert.ok(clock.prompt && clock.long);
+  assert.deepEqual(tr.workoutTime(start,clock.last,tomorrow),{date:new Date(start).toISOString(), durationSec:5400});
+  assert.equal(tr.workoutClock(wk,{smartFinish:false},tomorrow).prompt,false);
+  wk.exercises[0].sets[0].completed=false;
+  assert.equal(tr.workoutClock(wk,{},tomorrow).last,start+minute);
+});
+
+test('legacy workouts, empty sessions and invalid finish times', () => {
+  const wk = session();
+  wk.exercises[0].sets=[{completed:true}];
+  assert.equal(tr.workoutClock(wk,{},last).last,0);
+  assert.equal(tr.workoutClock(wk,{},start+180*minute).long,false);
+  assert.equal(tr.workoutClock(wk,{},start+180*minute+1).long,true);
+  wk.exercises=[];
+  assert.equal(tr.workoutClock(wk,{},last).prompt,false);
+  for (const end of [NaN,start-1,last+1]) assert.equal(tr.workoutTime(start,end,last),null);
+});
+
+const days = ['Senin • Push A','Selasa • Pull A','Rabu • Legs','Kamis • Push B','Jumat • Pull B']
+  .map((name,i)=>({id:String(i),name,exercises:[{targetSets:3}]}));
+const monday = new Date(2026,11,28,12);
+test('planner detects weekday names, counts unique local days, and handles year rollover',()=>{
+  const log=[{date:monday,routineId:'0'},{date:monday,routineId:'0'}];
+  const week=tr.weekPlan(days,log,null,monday);
+  assert.equal(week.count,1);
+  assert.equal(week.goal,5);
+  assert.equal(week.next.id,'0');
+  assert.ok(week.slots[0].matched);
+  assert.equal(tr.weekPlan(days,log,{},new Date(2027,0,1)).next.id,'4');
+  assert.equal(tr.weekPlan(days,log,{},new Date(2027,0,2)).next,undefined);
+  assert.equal(tr.weekPlan(days,log,{sequence:true},monday).next.id,'1');
+});
+test('rescheduling expires next Monday and does not modify recurring days',()=>{
+  const w=tr.weekPlan(days,[],{},monday);
+  const prefs={days:w.base,week:w.monday,override:['1','0'],goal:4};
+  assert.equal(tr.weekPlan(days,[],prefs,monday).next.id,'1');
+  const next=tr.weekPlan(days,[],prefs,new Date(2027,0,4));
+  assert.equal(next.next.id,'0');
+  assert.equal(next.goal,4);
+  assert.equal(tr.weekPlan(days,[],{days:[]},monday).next,undefined);
+});
+test('estimate ignores abandoned sessions and prefers exact routine',()=>{
+  const logs=[{durationSec:3600,totalSets:6},{durationSec:86400,totalSets:3,routineId:'0'}];
+  assert.equal(tr.estimateMinutes(days[0],logs),30);
+  logs.push({durationSec:2400,totalSets:3,routineId:'0'});
+  assert.equal(tr.estimateMinutes(days[0],logs),40);
+});
+const series=weights=>({sets:weights.map(weight=>({weight,reps:12,completed:true,type:'normal'}))});
+test('pyramid advances only confirmed top weight with gym-specific increment',()=>{
+  const prev=series([30,35,40]);
+  const plan={targetReps:'8-12',targetSets:3};
+  const goals=history=>tr.setGoals('weight_reps',history,plan,{step:5});
+  assert.deepEqual(goals([prev,prev]).map(s=>s.weight),[30,35,45]);
+  assert.equal(goals([prev,prev])[2].reps,8);
+  assert.equal(goals([prev])[2].weight,40);
+  assert.equal(tr.loadPattern(prev.sets),'Pyramid');
+  prev.sets[2].type='dropset';
+  assert.equal(tr.loadPattern(prev.sets),'Drop set');
+  assert.equal(goals([prev,prev])[2].weight,40);
+});
+test('straight sets, assistance, unavailable machines and constrained choices',()=>{
+  const p=series([20,20,20]), history=[p,p];
+  assert.equal(tr.setGoals('assisted_bodyweight',history,null,{weights:[12,20]})[0].weight,12);
+  assert.equal(tr.setGoals('weight_reps',history,null,{weights:[10,15]})[0].weight,15);
+  assert.equal(tr.setGoals('weight_reps',history,null,{unavailable:true})[0],null);
+  assert.equal(tr.stepLoad(0,1,{base:15,step:5}),15);
+  assert.equal(tr.stepLoad(15,-1,{base:15,step:5}),15);
+  p.sets[2].reps=10;
+  assert.deepEqual(tr.setGoals('weight_reps',history).map(s=>s.weight),[20,20,20]);
+});
+test('bulk fill preserves warmups, completed and partially typed sets, never copies checkmarks',()=>{
+  const rows=[{type:'warmup'},{completed:true,weight:3},{reps:7},{completed:false}];
+  assert.equal(tr.fillSets(rows,series([5,10,15]).sets,'weight_reps'),1);
+  assert.deepEqual(rows.slice(0,3),[{type:'warmup'},{completed:true,weight:3},{reps:7}]);
+  assert.equal(rows[3].weight,15);
+  assert.equal(rows[3].completed,false);
+  assert.equal(tr.fillSets(rows,series([5,10,15]).sets,'weight_reps'),0);
+});
+
+test('weekly volume separates working sets and partial secondary contributions',()=>{
+  const workouts=[{date:'2026-01-01',exercises:[{exerciseId:'bench',sets:[...series([20,25]).sets,{completed:true,type:'warmup'},{completed:false}]}]}];
+  const totals=tr.muscleTotals(workouts,()=>({name:'Press',muscle:'Chest',secondary:['Triceps','Chest','Triceps']}));
+  assert.equal(totals.get('Chest').total,2);
+  assert.equal(totals.get('Triceps').total,1);
+  assert.deepEqual([0,9,10,12,13,15,16].map(n=>tr.band(n,10)),[0,1,2,2,3,3,4]);
+});
+const reportMeta=()=>({name:'Bench',muscle:'Chest',type:'weight_reps'});
+const historyFor=loads=>loads.map((weight,i)=>({date:new Date(2026,10,25-i).toISOString(),totalVolume:weight*12,totalSets:1,prs:[],exercises:[{...series([weight]),exerciseId:'bench'}]}));
+test('plateau needs four matching performances, latest first',()=>{
+  assert.equal(tr.plateaus(historyFor([20,20,20]),reportMeta).length,0);
+  assert.equal(tr.plateaus(historyFor([20,20,20,20]),reportMeta).length,1);
+  assert.equal(tr.plateaus(historyFor([25,20,20,20,20]),reportMeta).length,0);
+});
+test('monthly wrapped filters local dates and computes first-to-last changes',()=>{
+  const stats=tr.monthStats(historyFor([35,30,25]),new Date(2026,10,1),reportMeta);
+  assert.equal(stats.days.size,3);
+  assert.equal(stats.gain.gain,10);
+  assert.equal(stats.favorite.count,3);
+  assert.equal(stats.muscle,'Chest');
+  assert.equal(tr.monthStats(historyFor([35]),new Date(2026,11,1),reportMeta).count,0);
+});
+test('maximum effort holds the load and evolution uses level thresholds',()=>{
+  const prev=series([30]);prev.sets[0].rpe=10;
+  assert.deepEqual(tr.setGoals('weight_reps',[prev,prev]),[{weight:30,reps:12}]);
+  assert.deepEqual([1,9,10,25,50,100,105].map(tr.tier),[0,0,1,2,3,4,4]);
+});

@@ -49,7 +49,7 @@ test('motion is fixed by id, never inferred from text',()=>{
 
 test('all configured poses and projected diagrams have finite coordinates',()=>{
   const animated=all.filter(getPattern);
-  assert.equal(animated.length,145);
+  assert.equal(animated.length,160);
   for(const ex of animated){
     for(let i=0;i<=40;i++){
       const p=i/40;
@@ -132,6 +132,32 @@ test('every 3D demo builds and updates the athlete, equipment and muscle colors'
         }
         demo.setPhase(.25);
       }
+      if (['pulldown','machine_pulldown'].includes(getPattern(ex))) {
+        const elbows=['left-elbow','right-elbow'].map(n=>scene.getObjectByName(n));
+        const last=elbows.map(()=>new window.THREE.Vector3());
+        let load=-Infinity;
+        for(let i=0;i<=100;i++){
+          demo.setPhase(i/100);
+          const pose=computePose(getPattern(ex),i/100,ex.equipment,ex.name);
+          if (i<=50) {
+            const height=pose.load?.y ?? pose.stackLift;
+            assert.ok(height>load,ex.id);
+            load=height;
+          }
+          elbows.forEach((elbow,j)=>{
+            const point=elbow.getWorldPosition(new window.THREE.Vector3());
+            const label=ex.id+' elbow at '+i;
+            if(i){
+              assert.ok(point.distanceTo(last[j])<.045,label);
+              assert.ok((point.y-last[j].y)*(i<=50?1:-1)<.0001,label);
+            }
+            if(ex.id==='ex-vbar-lat-pulldown')assert.ok(Math.abs(point.x)<.245,label);
+            if(i===50)assert.ok(point.y<.84,label);
+            last[j].copy(point);
+          });
+        }
+        demo.setPhase(.25);
+      }
       const on=colors();
       demo.setHighlight(false);
       demo.setPhase(.25);
@@ -151,4 +177,48 @@ test('every 3D demo builds and updates the athlete, equipment and muscle colors'
       demo.stop();
     }
   }
+});
+
+test('guided bars, machine pivots and cable attachments stay aligned throughout the rep',()=>{
+  const legacy={id:'fdb-Seated_Dumbbell_Press',equipment:'Dumbbell',name:'Seated Dumbbell Press'};
+  assert.equal(getPattern(legacy),'ohp_seated');
+  assert.equal(computePose(getPattern(legacy),.5,legacy.equipment,legacy.name).weightType,'dumbbells');
+  const at=(id,p)=>{
+    const ex=find(id);
+    return computePose(getPattern(ex),p,ex.equipment,ex.name);
+  };
+  for(const id of ['smith-incline','smith-bench','smith-squat','smith-standing-calf']){
+    const initial=at(id,0);
+    assert.notEqual(initial.barPos.y,at(id,1).barPos.y);
+    for(let i=0;i<=40;i++){
+      const pose=at(id,i/40);
+      assert.equal(pose.frame,'smith');
+      assert.equal(pose.barPos.z,initial.barPos.z);
+      for(const hand of [pose.gripL,pose.gripR]){
+        assert.equal(hand.z,pose.barPos.z);
+        assert.equal(hand.y,pose.barPos.y);
+      }
+    }
+  }
+  for(const id of ['mach-lat-pulldown','mach-shoulder-press']){
+    const dy=at(id,1).gripL.y-at(id,0).gripL.y;
+    assert.ok(id==='mach-lat-pulldown'?dy<-.35:dy>.35);
+    for(let i=0;i<=40;i++){
+      const pose=at(id,i/40);
+      assert.equal(pose.weightType,'machine_handles');
+      assert.ok(Math.abs(Math.hypot(pose.gripL.y-1.26,pose.gripL.z+.46)-(id==='mach-lat-pulldown' ? .645 : .61))<1e-6);
+    }
+  }
+  for(const id of ['overhead-cable-ext','cable-oh-bar-ext','cable-rev-curl']){
+    const start=at(id,0);
+    for(let i=0;i<=40;i++){
+      const pose=at(id,i/40);
+      assert.ok(pose.cableAnchor && pose.cableTargetL);
+      assert.equal(pose.elbowPoleL.distanceTo(start.elbowPoleL),0);
+      assert.ok(Math.abs(pose.gripL.distanceTo(pose.elbowPoleL)-.28)<1e-6);
+      assert.equal(pose.cableAnchor.z<0,id!=='cable-rev-curl');
+    }
+  }
+  assert.ok(at('cable-lat-raise',1).gripL.x-at('cable-lat-raise',0).gripL.x>.5);
+  assert.equal(at('cable-lat-raise',1).gripR.distanceTo(at('cable-lat-raise',0).gripR),0);
 });

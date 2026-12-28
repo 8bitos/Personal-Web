@@ -9,7 +9,7 @@ Tinjauan visual mencakup cuplikan pose. Akurasi teknik belum divalidasi pelatih.
 | 45° Glute-Focused Back Extension | ex-glute-45-ext | Belum ada | — | ID, EN |
 | 90/90 Hamstring | fdb-90_90_Hamstring | Belum ada | — | EN |
 | Ab Wheel Rollout | ex-ab-wheel | Ditinjau visual | ab_wheel | EN |
-| Abdominal Crunch Machine | ex-mach-crunch | Belum ada | — | EN |
+| Abdominal Crunch Machine | ex-mach-crunch | Ditinjau visual | machine_crunch | EN |
 | Adductor | fdb-Adductor | Belum ada | — | EN |
 | Adductor/Groin | fdb-Adductor_Groin | Belum ada | — | EN |
 | Advanced Kettlebell Windmill | fdb-Advanced_Kettlebell_Windmill | Belum ada | — | EN |
@@ -185,13 +185,13 @@ Tinjauan visual mencakup cuplikan pose. Akurasi teknik belum divalidasi pelatih.
 | Cable Iron Cross | fdb-Cable_Iron_Cross | Belum ada | — | EN |
 | Cable Judo Flip | fdb-Cable_Judo_Flip | Belum ada | — | EN |
 | Cable Kayak Lat Row | ex-kayak-cable-row | Belum ada | — | ID, EN |
-| Cable Lateral Raise | ex-cable-lat-raise | Belum ada | — | ID, EN |
+| Cable Lateral Raise | ex-cable-lat-raise | Ditinjau visual | cable_lateral | ID, EN |
 | Cable Overhead Shoulder Press | ex-cable-ohp | Belum ada | — | EN |
 | Cable Pallof Press | ex-pallof-press | Ditinjau visual | pallof | ID, EN |
 | Cable Preacher Curl | ex-cable-preacher-curl | Belum ada | — | ID, EN |
 | Cable Pull-Through | ex-cable-pull-through | Ditinjau visual | pull_through | ID, EN |
 | Cable Reverse Crunch | fdb-Cable_Reverse_Crunch | Belum ada | — | EN |
-| Cable Reverse Curl | ex-cable-rev-curl | Belum ada | — | ID, EN |
+| Cable Reverse Curl | ex-cable-rev-curl | Ditinjau visual | curl_cable | ID, EN |
 | Cable Reverse Wrist Curl (Wrist Extension) | ex-cable-rev-wrist-curl | Belum ada | — | ID, EN |
 | Cable Romanian Deadlift | ex-cable-rdl | Belum ada | — | ID, EN |
 | Cable Rope Hammer Curl | ex-rope-hammer-curl | Belum ada | — | ID, EN |
@@ -278,7 +278,7 @@ Tinjauan visual mencakup cuplikan pose. Akurasi teknik belum divalidasi pelatih.
 | Deadlift with Chains | fdb-Deadlift_with_Chains | Belum ada | — | EN |
 | Decline Barbell Bench Press | ex-decline-bb-bench | Ditinjau visual | decline_bb | ID, EN |
 | Decline Bench Cable Press | ex-decline-cable-press | Belum ada | — | ID, EN |
-| Decline Bench Crunch / Sit-Up | ex-decline-crunch | Belum ada | — | EN |
+| Decline Bench Crunch / Sit-Up | ex-decline-crunch | Ditinjau visual | decline_crunch | EN |
 | Decline Chest Press Machine | ex-mach-decline-press | Belum ada | — | ID, EN |
 | Decline Close-Grip Bench To Skull Crusher | fdb-Decline_Close-Grip_Bench_To_Skull_Crusher | Belum ada | — | EN |
 | Decline Dumbbell Bench Press | ex-decline-db-bench | Ditinjau visual | decline_bb | ID, EN |
@@ -450,7 +450,7 @@ Tinjauan visual mencakup cuplikan pose. Akurasi teknik belum divalidasi pelatih.
 | Hip Extension with Bands | fdb-Hip_Extension_with_Bands | Belum ada | — | EN |
 | Hip Flexion with Band | fdb-Hip_Flexion_with_Band | Belum ada | — | EN |
 | Hip Lift with Band | fdb-Hip_Lift_with_Band | Belum ada | — | EN |
-| Hip Thrust Machine | ex-mach-hip-thrust | Belum ada | — | ID, EN |
+| Hip Thrust Machine | ex-mach-hip-thrust | Ditinjau visual | machine_thrust | ID, EN |
 | Hollow Body Hold | ex-hollow-body-hold | Belum ada | — | ID, EN |
 | Horizontal Seated Leg Press Machine | ex-horiz-leg-press | Belum ada | — | ID, EN |
 | Hug A Ball | fdb-Hug_A_Ball | Belum ada | — | EN |
@@ -573,7 +573,7 @@ Tinjauan visual mencakup cuplikan pose. Akurasi teknik belum divalidasi pelatih.
 | Landmine Viking Press | ex-viking-press | Belum ada | — | ID, EN |
 | Larsen Press (Feet-Up Barbell Bench) | ex-larsen-press | Belum ada | — | ID, EN |
 | Lat Pulldown (Wide Grip) | ex-lat-pulldown | Ditinjau visual | pulldown | ID, EN |
-| Lat Pulldown Machine | ex-mach-lat-pulldown | Belum ada | — | ID, EN |
+| Lat Pulldown Machine | ex-mach-lat-pulldown | Ditinjau visual | machine_pulldown | ID, EN |
 | Lat Pullover Machine | ex-pullover-mach | Belum ada | — | ID, EN |
 | Lateral Bound | fdb-Lateral_Bound | Belum ada | — | EN |
 | Lateral Box Jump | fdb-Lateral_Box_Jump | Belum ada | — | EN |
@@ -633,7 +633,7 @@ Tinjauan visual mencakup cuplikan pose. Akurasi teknik belum divalidasi pelatih.
 | Lying Vertical Toe Touches | ex-lying-toe-touches | Belum ada | — | ID, EN |
 | Machine Back Extension | ex-mach-back-ext | Belum ada | — | ID, EN |
 | Machine Preacher / Bicep Curl | ex-mach-preacher-curl | Belum ada | — | ID, EN |
-| Machine Shoulder Press | ex-mach-shoulder-press | Belum ada | — | ID, EN |
+| Machine Shoulder Press | ex-mach-shoulder-press | Ditinjau visual | machine_ohp | ID, EN |
 | Machine Tricep Extension | ex-mach-tricep-ext | Belum ada | — | EN |
 | Meadows Row (Single-Arm Landmine) | ex-meadows-row | Belum ada | — | ID, EN |
 | Medicine Ball Chest Pass | fdb-Medicine_Ball_Chest_Pass | Belum ada | — | EN |
@@ -698,8 +698,8 @@ Tinjauan visual mencakup cuplikan pose. Akurasi teknik belum divalidasi pelatih.
 | Otis-Up | fdb-Otis-Up | Belum ada | — | EN |
 | Outdoor Road / MTB Cycling | ex-outdoor-cycling | Belum ada | — | ID, EN |
 | Outdoor Run / Jogging | ex-outdoor-run | Belum ada | — | EN |
-| Overhead Cable Tricep Extension (Rope) | ex-overhead-cable-ext | Belum ada | — | ID, EN |
-| Overhead Cable Tricep Extension (Straight Bar) | ex-cable-oh-bar-ext | Belum ada | — | ID, EN |
+| Overhead Cable Tricep Extension (Rope) | ex-overhead-cable-ext | Ditinjau visual | rope_overhead | ID, EN |
+| Overhead Cable Tricep Extension (Straight Bar) | ex-cable-oh-bar-ext | Ditinjau visual | bar_overhead | ID, EN |
 | Overhead Lat | fdb-Overhead_Lat | Belum ada | — | EN |
 | Overhead Machine Tricep Extension | ex-mach-oh-tricep-ext | Belum ada | — | ID, EN |
 | Overhead Stretch | fdb-Overhead_Stretch | Belum ada | — | EN |
@@ -732,7 +732,7 @@ Tinjauan visual mencakup cuplikan pose. Akurasi teknik belum divalidasi pelatih.
 | Power Snatch from Blocks | fdb-Power_Snatch_from_Blocks | Belum ada | — | EN |
 | Power Stairs | fdb-Power_Stairs | Belum ada | — | EN |
 | Preacher Dumbbell Hammer Curl | ex-preacher-hammer-curl | Belum ada | — | ID, EN |
-| Press Sit-Up | fdb-Press_Sit-Up | Belum ada | — | EN |
+| Press Sit-Up | fdb-Press_Sit-Up | Ditinjau visual | press_situp | EN |
 | Prone Incline Y-Raise (Lower Traps) | ex-prone-y-raise | Belum ada | — | ID, EN |
 | Prone Manual Hamstring | fdb-Prone_Manual_Hamstring | Belum ada | — | EN |
 | Prowler Sled Push | ex-sled-push | Belum ada | — | ID, EN |
@@ -931,7 +931,7 @@ Tinjauan visual mencakup cuplikan pose. Akurasi teknik belum divalidasi pelatih.
 | Sledgehammer Swings | fdb-Sledgehammer_Swings | Belum ada | — | EN |
 | Smith Incline Shoulder Raise | fdb-Smith_Incline_Shoulder_Raise | Belum ada | — | EN |
 | Smith Machine Behind the Back Shrug | fdb-Smith_Machine_Behind_the_Back_Shrug | Belum ada | — | EN |
-| Smith Machine Bench Press | ex-smith-bench | Belum ada | — | ID, EN |
+| Smith Machine Bench Press | ex-smith-bench | Ditinjau visual | smith_bench | ID, EN |
 | Smith Machine Bent-Over Row | ex-smith-row | Belum ada | — | ID, EN |
 | Smith Machine Bulgarian Split Squat | ex-smith-bulgarian | Belum ada | — | ID, EN |
 | Smith Machine Close-Grip Bench Press | fdb-Smith_Machine_Close-Grip_Bench_Press | Belum ada | — | EN |
@@ -940,7 +940,7 @@ Tinjauan visual mencakup cuplikan pose. Akurasi teknik belum divalidasi pelatih.
 | Smith Machine Hang Power Clean | fdb-Smith_Machine_Hang_Power_Clean | Belum ada | — | EN |
 | Smith Machine Hip Raise | fdb-Smith_Machine_Hip_Raise | Belum ada | — | EN |
 | Smith Machine Hip Thrust | ex-smith-hip-thrust | Belum ada | — | ID, EN |
-| Smith Machine Incline Press | ex-smith-incline | Belum ada | — | ID, EN |
+| Smith Machine Incline Press | ex-smith-incline | Ditinjau visual | smith_incline | ID, EN |
 | Smith Machine Leg Press | fdb-Smith_Machine_Leg_Press | Belum ada | — | EN |
 | Smith Machine One-Arm Upright Row | fdb-Smith_Machine_One-Arm_Upright_Row | Belum ada | — | EN |
 | Smith Machine Overhead Press | ex-smith-ohp | Belum ada | — | ID, EN |
@@ -949,8 +949,8 @@ Tinjauan visual mencakup cuplikan pose. Akurasi teknik belum divalidasi pelatih.
 | Smith Machine Romanian Deadlift | ex-smith-rdl | Belum ada | — | ID, EN |
 | Smith Machine Seated Calf Raise | ex-smith-seated-calf | Belum ada | — | ID, EN |
 | Smith Machine Shrug | ex-smith-shrug | Belum ada | — | ID, EN |
-| Smith Machine Squat | ex-smith-squat | Belum ada | — | ID, EN |
-| Smith Machine Standing Calf Raise | ex-smith-standing-calf | Belum ada | — | ID, EN |
+| Smith Machine Squat | ex-smith-squat | Ditinjau visual | smith_squat | ID, EN |
+| Smith Machine Standing Calf Raise | ex-smith-standing-calf | Ditinjau visual | smith_calf | ID, EN |
 | Smith Machine Stiff-Legged Deadlift | fdb-Smith_Machine_Stiff-Legged_Deadlift | Belum ada | — | EN |
 | Smith Machine Upright Row | fdb-Smith_Machine_Upright_Row | Belum ada | — | EN |
 | Snatch | fdb-Snatch | Belum ada | — | EN |
@@ -988,7 +988,7 @@ Tinjauan visual mencakup cuplikan pose. Akurasi teknik belum divalidasi pelatih.
 | Standing Broad Jump | ex-broad-jump | Belum ada | — | ID, EN |
 | Standing Cable Chest Press | ex-cable-chest-press | Belum ada | — | ID, EN |
 | Standing Cable Lift | fdb-Standing_Cable_Lift | Belum ada | — | EN |
-| Standing Calf Raise (Machine) | ex-standing-calf | Belum ada | — | ID, EN |
+| Standing Calf Raise (Machine) | ex-standing-calf | Ditinjau visual | machine_calf | ID, EN |
 | Standing Concentration Curl | fdb-Standing_Concentration_Curl | Belum ada | — | EN |
 | Standing Dumbbell Overhead Press | ex-standing-db-ohp | Ditinjau visual | ohp_bb | ID, EN |
 | Standing Dumbbell Straight-Arm Front Delt Raise Above Head | fdb-Standing_Dumbbell_Straight-Arm_Front_Delt_Raise_Above_Head | Belum ada | — | EN |

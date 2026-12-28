@@ -6,6 +6,22 @@ window.IRONLOG_ANIMATOR = (() => {
   // Both keyframes visually reviewed against the named action. This flag
   // describes the illustration, not a biomechanical or clinical certification.
   const reviewedPatterns = {
+    "ex-smith-incline": "smith_incline",
+    "ex-mach-lat-pulldown": "machine_pulldown",
+    "ex-cable-rev-curl": "curl_cable",
+    "ex-overhead-cable-ext": "rope_overhead",
+    "ex-smith-squat": "smith_squat",
+    "ex-cable-lat-raise": "cable_lateral",
+    "ex-mach-shoulder-press": "machine_ohp",
+    "ex-smith-standing-calf": "smith_calf",
+    "ex-smith-bench": "smith_bench",
+    "ex-cable-oh-bar-ext": "bar_overhead",
+    "ex-standing-calf": "machine_calf",
+    "ex-mach-crunch": "machine_crunch",
+    "ex-decline-crunch": "decline_crunch",
+    "ex-mach-hip-thrust": "machine_thrust",
+    "fdb-Press_Sit-Up": "press_situp",
+    "fdb-Seated_Dumbbell_Press": "ohp_seated",
     "ex-bench": "bench_bb",
     "ex-incline-bb-bench": "incline_bb",
     "ex-decline-bb-bench": "decline_bb",
@@ -153,6 +169,9 @@ window.IRONLOG_ANIMATOR = (() => {
     "ex-shadow-boxing": "boxing"
   };
   function getPattern(ex) {
+    // Library entries, including an older import now catalogued as ex-db-shoulder-press.
+    if (ex?.id === 'fdb-Seated_Dumbbell_Press') return 'ohp_seated';
+    if (ex?.id === 'fdb-Press_Sit-Up') return 'press_situp';
     return Object.hasOwn(window.GYM_MAP,ex?.id) ? window.GYM_MAP[ex.id][0] : null;
   }
   function status(ex) {

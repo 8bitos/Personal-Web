@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" id="themeColorMeta" content="#09090b" />
+  <meta name="theme-color" id="themeColorMeta" content="#0c0f14" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>8BitGym — Gym Progress Tracker</title>
@@ -48,41 +48,43 @@
 
     <!-- Main Content -->
     <main class="main-content">
-      <!-- Tab 1: Apple Fitness Summary & Workouts -->
+      <!-- Training overview -->
       <section id="tab-workout" class="tab-panel active">
         <div class="af-summary-head">
-          <div class="af-date-kicker" id="summaryDateLabel"></div>
-          <div class="af-summary-title-row">
-            <h2 class="af-summary-title" data-i18n="summaryTitle">Ringkasan</h2>
-            <span class="badge hidden" id="heroStreakBadge"></span>
+          <h2 id="summaryDateLabel"></h2>
+          <span class="badge hidden" id="heroStreakBadge"></span>
+        </div>
+        <div class="session-panel">
+          <div id="weeklyPlan"></div>
+          <div id="launchPad"></div>
+          <div class="quick-links">
+            <button id="freeSession" class="btn btn-secondary"></button>
+            <button id="startEmptyWorkoutBtn" class="btn btn-secondary"></button>
           </div>
+          <div id="playerCard"></div>
         </div>
-
-        <div id="launchPad"></div>
-        <div class="quick-links">
-          <button id="freeSession" class="btn btn-secondary"></button>
-          <button id="startEmptyWorkoutBtn" class="btn btn-secondary"></button>
-        </div>
-        <div id="playerCard"></div>
         <div id="progressPanel">
-        <div class="card af-rings-card">
-          <div id="activityRingsBody" class="af-rings-body"></div>
-          <p class="muted" id="heroDesc" style="margin:0" data-i18n="heroNoSession">Belum ada sesi tercatat</p>
-        </div>
-
-        <div id="dashboardKpiGrid" class="bento-kpi-grid"></div>
-        <div id="weeklyVolumeCard" class="card weekly-card"></div>
-        <div id="muscleFocusCard" class="card af-donut-card"></div>
-        </div>
-
-        <div class="section-header">
-          <h3 data-i18n="routinesHeading">Routines / Template</h3>
-          <div style="display:flex;gap:6px">
-            <button id="newFolderBtn" class="btn btn-ghost btn-sm" data-i18n="newFolderBtn">+ Folder</button>
-            <button id="newRoutineBtn" class="btn btn-secondary btn-sm" data-i18n="newRoutineBtn">+ Buat Routine</button>
+          <div class="card af-rings-card">
+            <div id="activityRingsBody" class="af-rings-body"></div>
+            <p class="muted" id="heroDesc" style="margin:0" data-i18n="heroNoSession">Belum ada sesi tercatat</p>
           </div>
+
+          <div id="weeklyVolumeCard" class="card weekly-card"></div>
+          <div id="muscleFocusCard" class="card af-donut-card"></div>
+          <h3 class="totals-title" data-i18n="totalsTitle">Sepanjang waktu</h3>
+          <div id="dashboardKpiGrid" class="bento-kpi-grid"></div>
         </div>
-        <div id="routinesList" class="stack-list"></div>
+
+        <div class="routine-panel">
+          <div class="section-header">
+            <h3 data-i18n="routinesHeading">Rutinitas</h3>
+            <div style="display:flex;gap:6px">
+              <button id="newFolderBtn" class="btn btn-ghost btn-sm" data-i18n="newFolderBtn">+ Folder</button>
+              <button id="newRoutineBtn" class="btn btn-secondary btn-sm" data-i18n="newRoutineBtn">+ Rutinitas</button>
+            </div>
+          </div>
+          <div id="routinesList" class="stack-list"></div>
+        </div>
       </section>
 
       <!-- Tab 2: History & Weekly Summary -->
@@ -90,6 +92,7 @@
         <div class="stats-grid" id="summaryCards"></div>
         <div id="monthlyReportCard" class="card" style="margin-bottom:14px"></div>
         <div id="calendarCard" class="card" style="margin-bottom:14px"></div>
+        <div class="card" id="trends"></div>
         <div id="recovery" class="card"></div>
         <div id="muscleDistCard" class="card" style="margin-bottom:14px"></div>
         <div class="section-header">
@@ -217,6 +220,7 @@
       <button id="finishWorkoutBtn" class="btn btn-success btn-sm" data-i18n="finishBtn">Selesai</button>
     </div>
 
+    <div id="sessionTools"></div>
     <div class="sheet-body" id="activeExercisesContainer"></div>
 
     <div class="sheet-footer">
@@ -243,6 +247,8 @@
   <script src="./exercise-cues.js"></script>
   <script src="./exercise-media.js"></script>
   <script src="./training.js"></script>
+  <script src="./awards.js"></script>
+  <script src="./award-icons.js"></script>
   <script src="./app.js"></script>
 </body>
 </html>

@@ -1,4 +1,4 @@
-const CACHE_NAME = '8bitgym-v47';
+const CACHE_NAME = '8bitgym-v59';
 const ASSETS = [
   './',
   './index.html',
@@ -15,8 +15,11 @@ const ASSETS = [
   './three.min.js',
   './exercise-3d.js',
   './training.js',
+  './awards.js',
+  './award-icons.js',
   './app.js',
   './manifest.webmanifest',
+  './dumbbell.svg',
   './icon.svg'
 ];
 

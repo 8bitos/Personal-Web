@@ -75,6 +75,221 @@ const GymTraining = (() => {
     xp += wins * 100;
     return { xp, prs, wins, level: 1 + Math.floor(xp / 300), sessions: counts.get(week) || 0 };
   }
-  return { fields, kg, display, normalize, valid, nextRoutine, working, target, reward };
+  function workoutClock(wk, settings, now) {
+    let last = 0, hasSets = false;
+    for (const ex of wk.exercises) for (const set of ex.sets) {
+      if (!set.completed) continue;
+      hasSets = true;
+      if (set.completedAt >= wk.startedAt && set.completedAt <= now)
+        last = Math.max(last, set.completedAt);
+    }
+    const idle = now - Math.max(wk.startedAt, last, wk.lastActivityAt || 0);
+    const minutes = settings.reminderMinutes ?? 15;
+    return {
+      last, hasSets,
+      remind: minutes > 0 && idle >= minutes * 60000 && !wk.reminded,
+      prompt: settings.smartFinish !== false && hasSets && idle >= 30 * 60000,
+      long: now - wk.startedAt > 10800000
+    };
+  }
+
+  function workoutTime(start, end, now) {
+    if (!Number.isFinite(end) || end < start || end > now) return null;
+    return { date: new Date(start).toISOString(), durationSec: Math.floor((end - start) / 1000) };
+  }
+
+  // Monday-first, local calendar dates. A one-week edit never changes the recurring plan.
+  function weekPlan(routines, workouts, prefs = {}, today = new Date()) {
+    prefs = prefs || {};
+    const index = (today.getDay()+6)%7;
+    const days = Array.from({length:7}, (_,i) =>
+      new Date(today.getFullYear(),today.getMonth(),today.getDate()+i-index,12));
+    const key = d => [d.getFullYear(),d.getMonth()+1,d.getDate()].join('-');
+    const monday = key(days[0]);
+    const labels = ['senin|mon(day)?','selasa|tue(sday)?','rabu|wed(nesday)?','kamis|thu(rsday)?','jumat|fri(day)?','sabtu|sat(urday)?','minggu|sun(day)?'];
+    const available = routines.filter(r=>r.exercises.length);
+    const inferred = labels.map(s=>available.find(r=>new RegExp('^('+s+')\\b','i').test(r.name.trim()))?.id || '');
+    const base = prefs.days || inferred;
+    const ids = prefs.week === monday ? prefs.override || base : base;
+    const slots = days.map((date,i)=>{
+      const routine = available.find(r=>r.id===ids[i]);
+      const sessions = workouts.filter(w=>key(new Date(w.date))===key(date));
+      return {date,routine,done:sessions.length>0, matched:!!routine && sessions.some(w=>w.routineId===routine.id)};
+    });
+    const scheduled = slots.filter(s=>s.routine);
+    const sequence = Boolean(prefs.sequence || (!prefs.days && !scheduled.length));
+    const cycle = [...new Set(scheduled.map(s=>s.routine))];
+    const prior = workouts.find(w=>cycle.some(r=>r.id===w.routineId));
+    const nextCycle = cycle[(cycle.findIndex(r=>r.id===prior?.routineId)+1)%cycle.length];
+    const next = sequence ? nextCycle || nextRoutine(available,workouts) : slots[index].routine;
+    return {slots,base,monday,index,next,sequence,goal:prefs.goal || scheduled.length || 3,
+      count:slots.filter(s=>s.done).length};
+  }
+
+  function estimateMinutes(routine, workouts) {
+    if (!routine) return 0;
+    const recent = workouts.filter(w=>w.durationSec>=60 && w.durationSec<=10800 && w.totalSets);
+    const same = recent.filter(w=>w.routineId===routine.id).slice(0,5);
+    const sample = same.length ? same : recent.slice(0,15);
+    if (!sample.length) return 0;
+    const sets = routine.exercises.reduce((n,e)=>n+(+e.targetSets||3),0);
+    return Math.round(sample.reduce((n,w)=>n+w.durationSec*(same.length ? 1 : sets/w.totalSets),0)/sample.length/60);
+  }
+
+  function loadPattern(sets) {
+    if (sets.some(s=>s.type==='dropset')) return 'Drop set';
+    if (sets.length<2) return '';
+    if (sets.every(s=>s.weight===sets[0].weight)) return 'Straight';
+    if (sets.every((s,i)=>!i || s.weight>=sets[i-1].weight)) return 'Pyramid';
+    if (sets.every((s,i)=>!i || s.weight<=sets[i-1].weight)) return 'Reverse pyramid';
+    return 'Mixed';
+  }
+
+  function stepLoad(weight, direction, gear={}, type='weight_reps') {
+    const options = gear.weights || [];
+    if (options.length) {
+      const choices = options.filter(n=>direction>0 ? n>weight : n<weight);
+      return choices.length ? (direction>0 ? Math.min(...choices) : Math.max(...choices)) : weight;
+    }
+    const step = +gear.step || 2.5;
+    const base = +gear.base||0;
+    const floor = base || (type==='weight_reps'?step:0);
+    const offset = (weight-base)/step;
+    const index = direction>0 ? Math.floor(offset+1e-8)+1 : Math.ceil(offset-1e-8)-1;
+    const result = +(base+index*step).toFixed(4);
+    return result < floor ? (direction<0 ? Math.min(weight,floor) : floor) : result;
+  }
+
+  // Align by working-set position. Progress only after two comparable performances.
+  function setGoals(type, history, plan, gear={}) {
+    const [prev=[],older=[]] = history.slice(0,2).map(working);
+    const range = String(plan?.targetReps || '').match(/^(\d+)\s*[-–]\s*(\d+)$/);
+    const [lo,hi] = range ? range.slice(1).map(Number) : [8,12];
+    const pattern = loadPattern(prev);
+    return prev.map((s,i)=>{
+      if (gear.unavailable || !valid(type,s)) return null;
+      if (['duration','distance_duration','reps_only'].includes(type)) return target(type,{sets:[s]},plan);
+      const weight = +s.weight, reps = +s.reps;
+      const unchanged = {weight,reps};
+      if (s.rpe>=10) return unchanged;
+      const assisted=type==='assisted_bodyweight';
+      const choices=gear.weights || [];
+      if (choices.length && !choices.includes(weight)) {
+        const available=choices.filter(n=>assisted?n>=weight:n<=weight);
+        if(!available.length) return null;
+        return {weight:assisted?Math.min(...available):Math.max(...available),reps};
+      }
+      if (!choices.length && gear.step) {
+        const steps=(weight-(gear.base||0))/gear.step;
+        if(steps<0 || Math.abs(steps-Math.round(steps))>1e-6) {
+          const compatible=stepLoad(weight,assisted?1:-1,gear,type);
+          return compatible===weight ? null : {weight:compatible,reps};
+        }
+      }
+      if (['failure','dropset'].includes(s.type)) return unchanged;
+      const hardest = type==='assisted_bodyweight' ? Math.min : Math.max;
+      const top = hardest(...prev.filter(x=>x.type!=='dropset').map(x=>+x.weight));
+      if (weight!==top) return unchanged;
+      const ready = j => older[j] && older[j].weight===prev[j].weight && older[j].reps>=hi &&
+        prev[j].reps>=hi && !(prev[j].rpe>=10 || older[j].rpe>=10) && !['failure','dropset'].includes(older[j].type);
+      const advance = pattern==='Straight' ? prev.length >= (plan?.targetSets||1) && prev.every((_,j)=>ready(j)) : ready(i);
+      const next = advance ? stepLoad(weight,type==='assisted_bodyweight'?-1:1,gear,type) : weight;
+      if (next!==weight) return {weight:next,reps:lo};
+      return {weight,reps:reps<hi ? reps+1 : reps};
+    });
+  }
+
+  function fillSets(rows, source, type) {
+    let index=0, changed=0;
+    for (const row of rows) {
+      if (row.type==='warmup') continue;
+      const from=source[index++];
+      if (row.completed || !from || !valid(type,from) || fields.some(k=>row[k]!=null && row[k]!=='')) continue;
+      for (const key of fields) row[key]=from[key]??'';
+      if (from.type && (!row.type || row.type==='normal')) row.type=from.type;
+      changed++;
+    }
+    return changed;
+  }
+
+  const tiers = [[1,'Rookie'],[10,'Fighter'],[25,'Warrior'],[50,'Champion'],[100,'Legend']];
+  const tier = level => tiers.filter(([n])=>level>=n).length-1;
+  function muscleTotals(workouts, lookup) {
+    const totals = new Map();
+    for (const w of workouts) for (const ex of w.exercises) {
+      const count=working(ex).length;
+      if (!count) continue;
+      const meta=lookup(ex.exerciseId);
+      for (const muscle of new Set([meta.muscle,...(meta.secondary||[])])) {
+        const row=totals.get(muscle)||{direct:0,assist:0,total:0,latest:null,items:new Map()};
+        const primary=muscle===meta.muscle;
+        row[primary?'direct':'assist']+=count;
+        const units=primary?count:count*.5;
+        row.total+=units;
+        if(!row.latest || Date.parse(w.date)>Date.parse(row.latest)) row.latest=w.date;
+        row.items.set(meta.name,(row.items.get(meta.name)||0)+units);
+        totals.set(muscle,row);
+      }
+    }
+    return totals;
+  }
+
+  function band(sets,goal) {
+    return !sets ? 0 : sets<goal ? 1 : sets<=goal*1.2 ? 2 : sets<=goal*1.5 ? 3 : 4;
+  }
+
+  // A plateau flag means the best working set was identical in four successive appearances.
+  function plateaus(workouts,lookup) {
+    const log=new Map();
+    for (const w of workouts) {
+      const seen=new Set();
+      for (const ex of w.exercises) {
+        const id=ex.exerciseId, type=lookup(id).type;
+        if(seen.has(id)||['distance_duration','duration'].includes(type)) continue;
+        const sets=working(ex).filter(s=>s.type!=='dropset' && valid(type,s));
+        if (!sets.length) continue;
+        seen.add(id);
+        const sign=type==='assisted_bodyweight'?-1:1;
+        const best=sets.sort((a,b)=>sign*(b.weight-a.weight)||b.reps-a.reps)[0];
+        if (!log.has(id)) log.set(id,[]);
+        if(log.get(id).length<4) log.get(id).push({date:w.date,best});
+      }
+    }
+    return [...log].filter(([,list])=>list.length===4 && list.every(({best})=>
+      +best.reps===+list[0].best.reps && +(best.weight||0)===+(list[0].best.weight||0)));
+  }
+
+  function monthStats(workouts,month,lookup) {
+    const sessions=workouts.filter(w=>{
+      const date=new Date(w.date);
+      return date.getMonth()===month.getMonth() && date.getFullYear()===month.getFullYear();
+    }).sort((a,b)=>Date.parse(a.date)-Date.parse(b.date));
+    const days=new Set(), exercises=new Map();
+    let seconds=0,volume=0,prs=0,sets=0;
+    for(const w of sessions){
+      days.add(new Date(w.date).getDate());
+      seconds+=w.durationSec||0; volume+=w.totalVolume||0; prs+=w.prs?.length||0; sets+=w.totalSets||0;
+      for(const id of new Set(w.exercises.map(e=>e.exerciseId))){
+        const meta=lookup(id);
+        const values=w.exercises.filter(e=>e.exerciseId===id).flatMap(working);
+        if(!values.length) continue;
+        const row=exercises.get(id)||{count:0,name:meta.name};
+        row.count++;
+        if(meta.type==='weight_reps'){
+          const top=Math.max(...values.map(s=>+s.weight));
+          row.first??=top;
+          row.gain=top-row.first;
+        }
+        exercises.set(id,row);
+      }
+    }
+    const rows=[...exercises.values()];
+    return {days,seconds,volume,prs,sets,count:sessions.length,
+      favorite:rows.sort((a,b)=>b.count-a.count)[0],
+      gain:rows.filter(r=>r.gain>0).sort((a,b)=>b.gain-a.gain)[0],
+      muscle:[...muscleTotals(sessions,lookup)].sort((a,b)=>b[1].total-a[1].total)[0]?.[0]};
+  }
+
+  return { tiers, tier, muscleTotals, band, plateaus, monthStats, weekPlan, estimateMinutes, loadPattern, stepLoad, setGoals, fillSets, workoutClock, workoutTime, fields, kg, display, normalize, valid, nextRoutine, working, target, reward };
 })();
 if (typeof module !== 'undefined') module.exports = GymTraining;
