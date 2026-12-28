@@ -328,6 +328,13 @@
     return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
   }
 
+  function formatSessionDuration(seconds) {
+    const minutes = Math.max(0, Math.round((Number(seconds) || 0) / 60));
+    const hours = Math.floor(minutes / 60);
+    const remainder = `${minutes % 60} ${say('mnt', 'min')}`;
+    return hours ? `${hours} ${say('jam', 'h')} ${remainder}` : remainder;
+  }
+
   function formatDate(iso) {
     const d = new Date(iso);
     return d.toLocaleDateString(localeTag(), { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
@@ -784,7 +791,7 @@
     const slot=byId(tab==='profile'?'profileSlot':'homeSlot');
     if(!slot.contains(byId('playerCard'))) slot.append(byId('playerCard'));
     if(tab==='history') renderHistory();
-    if(tab==='exercises') renderExercisesTab();
+    if (tab === 'exercises') renderExercisesTab();
     if(tab==='body') renderBodyTab();
     if(tab==='routines') renderRoutines();
     if(tab==='workout') {
@@ -1225,6 +1232,7 @@
     let awards=awardsForPlayer(),filter='all',status='all',rarity='all',query='',scroll=0;
     const groups=curLang()==='en'?GymAwards.groups:['Perjalanan','Konsistensi','Kekuatan','Volume','Otot','Gerakan','Gaya hidup','Rahasia'];
     const secret=a=>a.rank===6 && !a.date;
+    const shownBySection = new Map();
     const row=a=>{
       const hidden=secret(a);
       const percent=Math.min(100,100*a.value/a.goal);
@@ -1249,13 +1257,18 @@
       const locked=results.filter(a=>!a.date&&!secret(a)).sort((a,b)=>b.value/b.goal-a.value/a.goal);
       const hidden=results.filter(secret);
       const close=locked.filter(a=>a.value>0).slice(0,3);
-      const section=(name,list)=>list.length?`<h4>${esc(name)} · ${list.length}</h4><div class="badge-grid">${list.map(row).join('')}</div>`:'';
+      const section = (key, name, items) => {
+        if (!items.length) return '';
+        const end = Math.min(shownBySection.get(key) ?? 12, items.length);
+        return `<section><h4>${esc(name)} · ${items.length}</h4><div class="badge-grid">${items.slice(0, end).map(row).join('')}</div>
+          ${end < items.length ? moreButton(end, items.length, key) : ''}</section>`;
+      };
       byId('awardResults').innerHTML=results.length?
-        section(say('Baru terbuka','Recently unlocked'),collected.slice(0,3))+
-        section(say('Hampir tercapai','Almost there'),close)+
-        section(say('Koleksi','Collection'),collected.slice(3))+
-        section(say('Belum terbuka','Locked'),locked.slice(close.length))+
-        section(say('Rahasia','Secret'),hidden):
+        section('recent',say('Baru terbuka','Recently unlocked'),collected.slice(0,3))+
+        section('close',say('Hampir tercapai','Almost there'),close)+
+        section('earned',say('Koleksi','Collection'),collected.slice(3))+
+        section('locked',say('Belum terbuka','Locked'),locked.slice(close.length))+
+        section('secret',say('Rahasia','Secret'),hidden):
         `<p class="muted">${say('Tidak ada pencapaian yang cocok.','No matching achievements.')}</p>`;
     }
     function draw(){
@@ -1300,14 +1313,27 @@
         options.birthday=m?m+'-'+d:'';
         saveState();renderPlayer();awards=awardsForPlayer();draw();
       };
+      const resetResults = () => {
+        shownBySection.clear();
+        renderRows();
+      };
       byId('rarityFilter').value=rarity;
-      byId('rarityFilter').onchange=e=>{rarity=e.target.value;renderRows();};
+      byId('rarityFilter').onchange=e=>{rarity=e.target.value;resetResults();};
       byId('awardFilter').value=filter;
       byId('awardStatus').value=status;
-      byId('awardFilter').onchange=e=>{filter=e.target.value;renderRows();};
-      byId('awardStatus').onchange=e=>{status=e.target.value;renderRows();};
-      byId('awardQuery').oninput=e=>{query=e.target.value.toLowerCase().trim();renderRows();};
+      byId('awardFilter').onchange=e=>{filter=e.target.value;resetResults();};
+      byId('awardStatus').onchange=e=>{status=e.target.value;resetResults();};
+      byId('awardQuery').oninput=e=>{query=e.target.value.toLowerCase().trim();resetResults();};
       byId('awardHub').onclick=e=>{
+        const more = e.target.closest('[data-award-section]');
+        if (more) {
+          const firstNew = Number(more.dataset.showMore);
+          const sectionIndex = [...byId('awardResults').children].indexOf(more.closest('section'));
+          shownBySection.set(more.dataset.awardSection, firstNew + 12);
+          renderRows();
+          byId('awardResults').children[sectionIndex].querySelectorAll('[data-award]')[firstNew]?.focus();
+          return;
+        }
         const button=e.target.closest('[data-award]');
         if(!button) return;
         scroll=root.scrollTop;
@@ -3402,18 +3428,45 @@
     card.innerHTML = `<strong>${esc(t('muscleDistTitle'))}</strong>${rows}`;
   }
 
+  function moreButton(shown, total, section = '') {
+    return `<button type="button" class="btn btn-secondary page-more" data-show-more="${shown}" ${section ? `data-award-section="${esc(section)}"` : ''}>${say('Tampilkan lagi', 'Show more')} · ${shown}/${total}</button>`;
+  }
+
+  function appendPage(button, fragment) {
+    const firstCard = fragment.firstElementChild;
+    button.replaceWith(fragment);
+    if (firstCard) {
+      firstCard.tabIndex = -1;
+      firstCard.focus();
+    }
+  }
+
   function renderHistory() {
-    renderMonthlyReportCard();
-    trends();
     renderCalendarCard();
-    renderRecovery();
-    renderMuscleDistCard();
     renderSessionList();
+    const insights = byId('historyInsights');
+    let rendered = false;
+    const renderInsights = () => {
+      if (rendered || !insights.open) return;
+      renderMonthlyReportCard();
+      trends();
+      renderRecovery();
+      renderMuscleDistCard();
+      rendered = true;
+    };
+    insights.ontoggle = renderInsights;
+    renderInsights();
   }
 
   function renderSessionList(){
     const listEl=byId('historyList'), clearBtn=byId('clearDateFilterBtn');
-    if (clearBtn) clearBtn.classList.toggle('hidden', !selectedCalendarDateKey);
+    if (clearBtn) {
+      clearBtn.classList.toggle('hidden', !selectedCalendarDateKey);
+      if (selectedCalendarDateKey) {
+        const [year, month, day] = selectedCalendarDateKey.split('-').map(Number);
+        clearBtn.textContent = formatDate(new Date(year, month, day)) + ' ×';
+      }
+    }
 
     const selector=byId('historyRoutine'), previous=selector.value;
     const names=[...new Set(state.workouts.map(w=>w.name).filter(Boolean))];
@@ -3430,14 +3483,14 @@
       return;
     }
 
-    listEl.innerHTML = visibleWorkouts.map((w) => {
+    const workoutCard = (w) => {
       const prBadge = w.prs && w.prs.length ? `<span class="badge badge-pr" style="gap:4px">${gIcon('emoji_events', 'g-icon-sm')}<span>${w.prs.length} PR</span></span>` : '';
       return `
         <div class="list-card">
           <div class="list-card-top">
             <div>
               <h4 class="list-card-title">${esc(w.name)}</h4>
-              <p class="muted" style="margin:3px 0 0">${formatDate(w.date)} • ${formatDuration(w.durationSec)}</p>
+              <p class="muted" style="margin:3px 0 0">${formatDate(w.date)} • ${formatSessionDuration(w.durationSec)}</p>
               ${w.durationSec > 10800 ? '<span class="badge">'+say('Periksa durasi · lebih dari 3 jam','Review duration · over 3h')+'</span>' : ''}
             </div>
             ${prBadge}
@@ -3450,27 +3503,30 @@
           </div>
         </div>
       `;
-    }).join('');
-
-    listEl.querySelectorAll('[data-view-wk]').forEach((btn) => {
-      btn.addEventListener('click', () => openWorkoutDetailModal(btn.dataset.viewWk, false));
-    });
-    listEl.querySelectorAll('[data-edit-wk]').forEach((btn) => {
-      btn.addEventListener('click', () => openEditWorkoutModal(btn.dataset.editWk));
-    });
-    listEl.querySelectorAll('[data-del-wk]').forEach((btn) => {
-      btn.addEventListener('click', async () => {
-        if (await uiConfirm(t('confirmDelWorkout'))) {
-          if(!await snapshot(say('Sebelum hapus sesi','Before deleting workout'))) return;
-          state.workouts = state.workouts.filter((w) => w.id !== btn.dataset.delWk);
-          refreshRecords();
-          saveState();
-          renderHeaderStats();
-          renderDashboardBento();
-          renderHistory();
-        }
-      });
-    });
+    };
+    const renderPage = (start) => {
+      const end = Math.min(start + 12, visibleWorkouts.length);
+      return visibleWorkouts.slice(start, end).map(workoutCard).join('') +
+        (end < visibleWorkouts.length ? moreButton(end, visibleWorkouts.length) : '');
+    };
+    listEl.innerHTML = renderPage(0);
+    listEl.onclick = async (event) => {
+      const button = event.target.closest('button');
+      if (!button) return;
+      const { showMore, viewWk, editWk, delWk } = button.dataset;
+      if (showMore) appendPage(button, document.createRange().createContextualFragment(renderPage(Number(showMore))));
+      if (viewWk) openWorkoutDetailModal(viewWk, false);
+      if (editWk) openEditWorkoutModal(editWk);
+      if (delWk && await uiConfirm(t('confirmDelWorkout'))) {
+        if (!await snapshot(say('Sebelum hapus sesi','Before deleting workout'))) return;
+        state.workouts = state.workouts.filter(w => w.id !== delWk);
+        refreshRecords();
+        saveState();
+        renderHeaderStats();
+        renderDashboardBento();
+        renderHistory();
+      }
+    };
   }
 
   // --- Exercises & 3-PR Progress Tab ---
@@ -3568,14 +3624,19 @@
     return Boolean(demos.getPattern(ex.referenceId ? getExerciseById(ex.referenceId) : ex));
   }
 
-  function renderAnimationStatus(status) {
+  function renderAnimationStatus(status, compact = false) {
     const labels = {
       verified: ['', say('3D · Cuplikan ditinjau', '3D · Keyframes reviewed')],
       approximate: ['!', say('3D · Belum ditinjau', '3D · Not yet reviewed')],
       missing: ['–', say('Belum ada animasi 3D', 'No 3D animation yet')],
     };
     const [icon, label] = labels[status];
-    return `<span class="animation-status animation-status--${status}"><span aria-hidden="true">${icon}</span> ${esc(label)}</span>`;
+    const shortLabels = {
+      verified: say('3D · Ditinjau', '3D · Reviewed'),
+      approximate: say('3D · Pratinjau', '3D · Preview'),
+      missing: say('Tanpa 3D', 'No 3D')
+    };
+    return `<span class="animation-status animation-status--${status}" title="${esc(label)}"><span aria-hidden="true">${icon}</span> ${esc(compact ? shortLabels[status] : label)}</span>`;
   }
 
   function exerciseAnimationStatus(ex) {
@@ -3619,7 +3680,7 @@
               <h4 class="list-card-title">${esc(ex.name)}</h4>
               <div class="ex-meta-row">
                 <span class="catalog-meta">${esc(tSubMuscle(tax.subMuscle))} · ${esc(tEquip(ex.equipment))}</span>
-                ${renderAnimationStatus(status)}
+                ${renderAnimationStatus(status, true)}
               </div>
             </div>
           </div>
@@ -3680,7 +3741,7 @@
     return sections;
   }
 
-  function renderGroupedSectionsHtml(sections, expandedSet, renderItemFn, autoExpand = false) {
+  function renderGroupedSectionsHtml(sections, expandedSet, renderItemFn, autoExpand = false, renderItems = items => items.map(renderItemFn).join('')) {
     const itemsByKey = new Map();
     const html = sections.map((sec) => {
       itemsByKey.set(sec.key, sec.items);
@@ -3697,7 +3758,7 @@
               <span class="ex-group-chevron">${gIcon('expand_more', 'g-icon-sm')}</span>
             </span>
           </button>
-          <div class="ex-group-body" data-rendered="${isExpanded ? '1' : '0'}">${isExpanded ? sec.items.map(renderItemFn).join('') : ''}</div>
+          <div class="ex-group-body" data-rendered="${isExpanded ? '1' : '0'}">${isExpanded ? renderItems(sec.items) : ''}</div>
         </div>
       `;
     }).join('');
@@ -3736,6 +3797,13 @@
       countBadge.textContent = filtered.length===1&&curLang()==='en'?'1 movement':t('exMovementsBadge', { count: filtered.length });
     }
 
+    const pageSize = 24;
+    const renderPage = (items, start = 0) => {
+      const end = Math.min(start + pageSize, items.length);
+      const cards = items.slice(start, end).map(renderExerciseCardHtml).join('');
+      return cards + (end < items.length ? moreButton(end, items.length) : '');
+    };
+
     const bindCardActions = (container) => {
       container.querySelectorAll('[data-demo-ex]').forEach((btn) => {
         btn.addEventListener('click', () => {
@@ -3761,19 +3829,28 @@
       const expanded=query && !autoExpand ? new Set() : expandedExSections;
       if (group !== 'all' && sub === 'all') {
         const sections = buildGroupedSections(filtered, 'sub', group);
-        const res = renderGroupedSectionsHtml(sections, expanded, renderExerciseCardHtml, autoExpand);
+        const res = renderGroupedSectionsHtml(sections, expanded, renderExerciseCardHtml, autoExpand, renderPage);
         listEl.innerHTML = res.html;
         sectionItemsMap = res.itemsByKey;
       } else if (group === 'all') {
         const sections = buildGroupedSections(filtered, 'group', 'all');
-        const res = renderGroupedSectionsHtml(sections, expanded, renderExerciseCardHtml, autoExpand);
+        const res = renderGroupedSectionsHtml(sections, expanded, renderExerciseCardHtml, autoExpand, renderPage);
         listEl.innerHTML = res.html;
         sectionItemsMap = res.itemsByKey;
       } else {
-        listEl.innerHTML = filtered.map(renderExerciseCardHtml).join('');
+        listEl.innerHTML = renderPage(filtered);
       }
 
       bindCardActions(listEl);
+      listEl.onclick = event => {
+        const button = event.target.closest('[data-show-more]');
+        if (!button) return;
+        const section = button.closest('[data-section-key]');
+        const items = section ? sectionItemsMap.get(section.dataset.sectionKey) : filtered;
+        const fragment = document.createRange().createContextualFragment(renderPage(items, Number(button.dataset.showMore)));
+        bindCardActions(fragment);
+        appendPage(button, fragment);
+      };
 
       if (sectionItemsMap) {
         listEl.querySelectorAll('[data-toggle-section]').forEach((btn) => {
@@ -3786,7 +3863,7 @@
               expandedExSections.add(key);
               if (body && body.dataset.rendered !== '1') {
                 const secItems = sectionItemsMap.get(key) || [];
-                body.innerHTML = secItems.map(renderExerciseCardHtml).join('');
+                body.innerHTML = renderPage(secItems);
                 body.dataset.rendered = '1';
                 bindCardActions(body);
               }
@@ -3932,29 +4009,57 @@
   }
 
   // --- Body Measurements Tab ---
+  let selectedBodyMetric = 'weight';
+
+  function renderBodyChart(chartCard) {
+    const metrics = [
+      ['weight', t('lblBW'), state.settings.unit],
+      ['bodyFat', t('lblBF'), '%'],
+      ['waist', t('lblWaist'), 'cm'],
+      ['chest', t('lblChest'), 'cm'],
+      ['arms', t('lblArms'), 'cm'],
+      ['thigh', t('lblThigh'), 'cm']
+    ];
+    const available = metrics.filter(([key]) => state.measurements.some(m => Number(m[key]) > 0));
+    chartCard.hidden = !available.length;
+    chartCard.replaceChildren();
+    if (!available.length) return;
+
+    const [key, label, unit] = available.find(([key]) => key === selectedBodyMetric) || available[0];
+    selectedBodyMetric = key;
+    const points = state.measurements
+      .filter(m => Number(m[key]) > 0)
+      .map(m => ({ date: m.date, val: key === 'weight' ? Number(mass(m.weight)) : Number(m[key]) }))
+      .sort((a, b) => new Date(a.date) - new Date(b.date))
+      .slice(-12);
+    const latest = points.at(-1);
+    const previous = points.at(-2);
+    const number = value => value.toLocaleString(localeTag(), { maximumFractionDigits: 2 });
+    const difference = previous ? Number((latest.val - previous.val).toFixed(2)) : 0;
+    chartCard.innerHTML = `
+      <div class="body-chart-head">
+        <label for="bodyMetric">${say('Grafik pengukuran','Measurement chart')}</label>
+        <select class="input" id="bodyMetric">${available.map(([id, title]) =>
+          `<option value="${id}" ${id === key ? 'selected' : ''}>${esc(title)}</option>`).join('')}</select>
+      </div>
+      <div class="body-chart-value"><strong>${number(latest.val)} ${esc(unit)}</strong>
+        ${previous ? `<small>${difference > 0 ? '+' : ''}${number(difference)} ${key === 'bodyFat' ? say('poin persentase','percentage points') : esc(unit)} · ${say('dari catatan sebelumnya','from previous entry')}</small>` : ''}
+      </div>
+      <div class="chart-wrap" role="img" aria-label="${esc(label)} · ${esc(formatDate(points[0].date))} – ${esc(formatDate(latest.date))}">${buildSvgChart(points)}</div>
+      <div class="body-chart-dates"><span>${esc(formatDate(points[0].date))}</span>${previous ? `<span>${esc(formatDate(latest.date))}</span>` : ''}</div>`;
+    byId('bodyMetric').onchange = event => {
+      selectedBodyMetric = event.target.value;
+      renderBodyChart(chartCard);
+      byId('bodyMetric').focus();
+    };
+  }
+
   function renderBodyTab() {
     const chartCard = document.getElementById('bodyWeightChartCard');
     const listEl = document.getElementById('measurementsList');
     if (!chartCard || !listEl) return;
 
-    const weightPoints = [...state.measurements]
-      .reverse()
-      .filter((m) => Number(m.weight) > 0)
-      .map((m) => ({ date: m.date, val: mass(m.weight) }));
-
-    chartCard.hidden=!state.measurements.length;
-    if (!weightPoints.length) {
-      chartCard.innerHTML = `<strong>${esc(t('bodyTrendTitle'))}</strong><p class="muted" style="margin:6px 0 0">${esc(t('bodyEmptyChart'))}</p>`;
-    } else {
-      const latest = weightPoints[weightPoints.length - 1].val;
-      chartCard.innerHTML = `
-        <div class="modal-header">
-          <strong>${esc(t('bodyTrendTitle'))}</strong>
-          <span class="badge">${latest} ${esc(state.settings.unit)}</span>
-        </div>
-        <div class="chart-wrap">${buildSvgChart(weightPoints)}</div>
-      `;
-    }
+    renderBodyChart(chartCard);
 
     if (!state.measurements.length) {
       listEl.innerHTML = `<div class="empty-state body-intro">${pixelArt(1)}<h3>${esc(t('bodyTrendTitle'))}</h3>${esc(t('bodyEmptyChart'))}</div>`;
@@ -5125,7 +5230,7 @@
         <h3 style="display:inline-flex;align-items:center;gap:6px">${isJustFinished ? `${gIcon('celebration')}<span>${esc(t('wkFinishedTitle'))}</span>` : esc(w.name)}</h3>
         <button class="btn btn-ghost btn-xs" id="modalCloseBtn">${esc(t('btnClose'))}</button>
       </div>
-      <p class="muted" style="margin:0">${formatDate(w.date)} • ${formatDuration(w.durationSec)} • ${volume(w)} ${esc(state.settings.unit)} • ${w.totalSets} set</p>
+      <p class="muted" style="margin:0">${formatDate(w.date)} • ${formatSessionDuration(w.durationSec)} • ${volume(w)} ${esc(state.settings.unit)} • ${w.totalSets} set</p>
       ${isJustFinished ? `<strong class="xp-earned">+${tr.reward(state.workouts,getWeekKey).xp - tr.reward(state.workouts.filter(x=>x!==w),getWeekKey).xp} XP</strong>` : ''}
       ${unlocked.length?`<button class="award-loot" id="awardLoot"><b>${say('Pencapaian baru','New achievements')} · +${unlocked.reduce((sum,a)=>sum+a.points,0)} XP</b>
         ${unlocked.map(a=>`<span>${AwardArt.icon(a)} ${esc(a.name)}</span>`).join('')}</button>`:''}

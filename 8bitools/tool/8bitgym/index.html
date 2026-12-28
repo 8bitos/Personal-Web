@@ -98,19 +98,22 @@
 
       <!-- Tab 2: History & Weekly Summary -->
       <section id="tab-history" class="tab-panel">
-          <h3 class="totals-title" data-i18n="totalsTitle">Sepanjang waktu</h3>
-          <div id="dashboardKpiGrid" class="bento-kpi-grid"></div>
-        <div id="monthlyReportCard" class="card" style="margin-bottom:14px"></div>
         <div id="calendarCard" class="card" style="margin-bottom:14px"></div>
-        <div class="card" id="trends"></div>
-        <div id="recovery" class="card"></div>
-        <div id="muscleDistCard" class="card" style="margin-bottom:14px"></div>
         <div class="section-header">
           <h3 data-i18n="historyHeading">Riwayat Workout</h3>
           <button id="clearDateFilterBtn" class="btn btn-ghost btn-xs hidden" data-i18n="allDatesBtn">Semua Tanggal</button>
         </div>
         <select class="input" id="historyRoutine"></select>
         <div id="historyList" class="stack-list"></div>
+        <details id="historyInsights">
+          <summary data-i18n="historyInsights">Statistik latihan</summary>
+          <h3 class="totals-title" data-i18n="totalsTitle">Sepanjang waktu</h3>
+          <div id="dashboardKpiGrid" class="bento-kpi-grid"></div>
+          <div id="monthlyReportCard" class="card"></div>
+          <div class="card" id="trends"></div>
+          <div class="card" id="recovery"></div>
+          <div id="muscleDistCard" class="card"></div>
+        </details>
       </section>
 
       <!-- Tab 3: Exercises & Progress -->

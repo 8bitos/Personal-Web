@@ -2778,3 +2778,27 @@ body:has(#activeWorkoutSheet:not(.hidden)) .app-shell { visibility:hidden }
   .sheet .check-btn { transition:background-color .16s ease }
   .switcher button { transition:background-color .15s ease }
 }
+
+/* Progressive lists, history and measurements */
+.page-more { width:100%; min-height:44px; margin-top:8px }
+#historyInsights { margin-top:20px; border-top:1px solid var(--border) }
+#historyInsights > summary { cursor:pointer; padding:14px 2px; font-weight:650 }
+#historyInsights > .card { margin-bottom:12px }
+#clearDateFilterBtn { min-height:44px }
+.body-chart-head { display:flex; align-items:center; justify-content:space-between; gap:12px; font-weight:600 }
+.body-chart-head select { width:auto; min-width:0; min-height:44px }
+.body-chart-value { display:grid; gap:3px; margin:12px 0 }
+.body-chart-value strong { font-size:1.4rem }
+.body-chart-value small,.body-chart-dates { color:var(--muted) }
+.body-chart-dates { display:flex; justify-content:space-between; gap:8px; margin-top:6px; font-size:.75rem }
+#modalContent { overscroll-behavior:contain }
+html:has(#modalBackdrop:not(.hidden)) { overflow:hidden; scrollbar-gutter:stable }
+@media (max-width:539px) {
+  #modalBackdrop:has(#awardHub),#modalBackdrop:has(.award-detail) { padding:0 }
+  #modalContent:has(#awardHub),#modalContent:has(.award-detail) {
+    max-height:96dvh;
+    border-radius:18px 18px 0 0;
+    padding-bottom:calc(18px + var(--safe-bottom));
+  }
+  #awardClose,#awardBack { min-height:44px }
+}
