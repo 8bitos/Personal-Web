@@ -49,6 +49,14 @@
     <!-- Main Content -->
     <main class="main-content">
       <!-- Training overview -->
+      <div id="libraryNav" class="switcher" hidden><button data-tab="routines" data-i18n="routinesHeading"></button><button data-tab="exercises" data-i18n="navExercises"></button></div>
+      <div id="progressNav" class="switcher" hidden><button data-tab="history" data-i18n="navHistory"></button><button data-tab="body" data-i18n="navBody"></button></div>
+      <section id="tab-profile" class="tab-panel">
+        <h2 data-i18n="profileLabel"></h2>
+        <div id="profileSlot"></div>
+        <button id="profileGym" class="btn btn-secondary btn-block">My Gym</button>
+        <button id="profileSettings" class="btn btn-secondary btn-block" data-i18n="settingsAria"></button>
+      </section>
       <section id="tab-workout" class="tab-panel active">
         <div class="af-summary-head">
           <h2 id="summaryDateLabel"></h2>
@@ -61,7 +69,7 @@
             <button id="freeSession" class="btn btn-secondary"></button>
             <button id="startEmptyWorkoutBtn" class="btn btn-secondary"></button>
           </div>
-          <div id="playerCard"></div>
+          <div id="homeSlot"><div id="playerCard"></div></div>
         </div>
         <div id="progressPanel">
           <div class="card af-rings-card">
@@ -71,10 +79,11 @@
 
           <div id="weeklyVolumeCard" class="card weekly-card"></div>
           <div id="muscleFocusCard" class="card af-donut-card"></div>
-          <h3 class="totals-title" data-i18n="totalsTitle">Sepanjang waktu</h3>
-          <div id="dashboardKpiGrid" class="bento-kpi-grid"></div>
+          <div id="recentSessions"></div>
         </div>
 
+      </section>
+      <section id="tab-routines" class="tab-panel">
         <div class="routine-panel">
           <div class="section-header">
             <h3 data-i18n="routinesHeading">Rutinitas</h3>
@@ -89,7 +98,8 @@
 
       <!-- Tab 2: History & Weekly Summary -->
       <section id="tab-history" class="tab-panel">
-        <div class="stats-grid" id="summaryCards"></div>
+          <h3 class="totals-title" data-i18n="totalsTitle">Sepanjang waktu</h3>
+          <div id="dashboardKpiGrid" class="bento-kpi-grid"></div>
         <div id="monthlyReportCard" class="card" style="margin-bottom:14px"></div>
         <div id="calendarCard" class="card" style="margin-bottom:14px"></div>
         <div class="card" id="trends"></div>
@@ -99,6 +109,7 @@
           <h3 data-i18n="historyHeading">Riwayat Workout</h3>
           <button id="clearDateFilterBtn" class="btn btn-ghost btn-xs hidden" data-i18n="allDatesBtn">Semua Tanggal</button>
         </div>
+        <select class="input" id="historyRoutine"></select>
         <div id="historyList" class="stack-list"></div>
       </section>
 
@@ -120,7 +131,7 @@
               <option value="all">Semua Alat</option>
             </select>
           </div>
-          <label class="motion-filter"><input type="checkbox" id="only3d"><span id="only3dLabel"></span></label>
+          <div class="scope-row"><select class="input" id="exerciseScope" aria-label="Filter"></select><label class="motion-filter"><input type="checkbox" id="only3d"><span id="only3dLabel"></span></label></div>
           <div id="muscleChipsBar" class="chip-scroll"></div>
           <div id="subMuscleChipsBar" class="chip-scroll sub-chip-scroll hidden"></div>
           <select id="muscleFilterSelect" class="input select-sm hidden" aria-hidden="true" tabindex="-1">
@@ -175,26 +186,24 @@
         </svg>
         <span data-i18n="navWorkout">Beranda</span>
       </button>
-      <button class="nav-item" data-tab="history">
-        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2">
-          <circle cx="12" cy="12" r="9"/>
-          <path d="M12 7v5l3 3" stroke-linecap="round"/>
-        </svg>
-        <span data-i18n="navHistory">Riwayat</span>
+      <button class="nav-item" data-tab="routines">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="16" height="17" rx="3"/><path d="M8 9h8M8 13h8M8 17h5M9 2h6"/></svg>
+        <span data-i18n="routinesHeading"></span>
       </button>
-      <button class="nav-item" data-tab="exercises">
+      <button class="nav-item" id="quickWorkout"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4v16l13-8Z"/></svg><span data-i18n="sessionLabel"></span></button>
+      <button class="nav-item" data-tab="history">
         <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2">
           <path d="M3 17l6-6 4 4 8-8" stroke-linecap="round" stroke-linejoin="round"/>
           <path d="M17 7h4v4" stroke-linecap="round" stroke-linejoin="round"/>
         </svg>
-        <span data-i18n="navExercises">Latihan</span>
+        <span data-i18n="progressLabel"></span>
       </button>
-      <button class="nav-item" data-tab="body">
+      <button class="nav-item" data-tab="profile">
         <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2">
           <path d="M12 12a4 4 0 1 0-4-4 4 4 0 0 0 4 4z"/>
           <path d="M5 20a7 7 0 0 1 14 0" stroke-linecap="round"/>
         </svg>
-        <span data-i18n="navBody">Body</span>
+        <span data-i18n="profileLabel"></span>
       </button>
     </nav>
   </div>
@@ -220,6 +229,8 @@
       <button id="finishWorkoutBtn" class="btn btn-success btn-sm" data-i18n="finishBtn">Selesai</button>
     </div>
 
+    <progress id="sessionProgress" max="1" value="0" aria-label="Sets"></progress>
+    <div id="finishPrompt" hidden><strong role="status"></strong><button class="btn btn-primary" data-i18n="finishBtn"></button><button class="btn btn-ghost" data-i18n="keepGoing"></button></div>
     <div id="sessionTools"></div>
     <div class="sheet-body" id="activeExercisesContainer"></div>
 

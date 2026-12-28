@@ -2699,3 +2699,82 @@ body:has(#activeWorkoutSheet:not(.hidden)) .app-shell { visibility:hidden }
  .award-hero { padding:14px; gap:8px }
  .award-bar { padding:8px }
 }
+
+/* Compact navigation and workout controls */
+.bottom-nav { grid-template-columns:repeat(5,minmax(0,1fr)); gap:0 }
+.nav-item { min-width:0; font-size:clamp(.68rem,2.9vw,.78rem); font-variant-numeric:tabular-nums }
+#quickWorkout { color:var(--accent); font-weight:750 }
+#quickWorkout svg { background:#245bd5; color:white; padding:2px 9px; width:42px; height:22px; border-radius:14px }
+.switcher:not([hidden]) { display:grid; grid-template-columns:1fr 1fr; padding:4px; gap:4px; border:1px solid var(--border); border-radius:14px; background:var(--surface); margin:0 0 18px }
+.switcher button,#recentSessions button,.star-ex { background:none; border:0; color:var(--muted); font:inherit; font-weight:600; cursor:pointer; min-height:44px }
+.switcher button { font-size:.9rem; border-radius:10px }
+.switcher .active { background:#265ccd; color:white }
+#tab-profile { max-width:640px; margin:auto }
+#profileSlot .player-top { margin-block:16px }
+#tab-profile>.btn { margin-block:12px; min-height:48px }
+#homeSlot details { display:none }
+#dashboardKpiGrid { margin-bottom:16px }
+#tab-history .totals-title { margin-bottom:12px }
+#recentSessions { margin-top:18px }
+#recentSessions h3 { font-size:1.05rem; margin:0 0 8px }
+#recentSessions button { width:100%; display:flex; justify-content:space-between; align-items:center; gap:8px; text-align:left; font-size:.85rem; border-bottom:1px solid var(--border); padding:14px 0 }
+#recentSessions b { color:var(--text); overflow-wrap:anywhere }
+#recentSessions span { flex:none; font-size:.8rem }
+.routine-more { margin-left:auto }
+.routine-more summary { display:grid; place-items:center; cursor:pointer; min-width:44px; min-height:44px; list-style:none; color:var(--muted) }
+.routine-more[open] { flex:1 }
+.routine-more[open] summary { margin-left:auto; width:44px }
+.routine-more div { display:flex; flex-wrap:wrap; gap:4px; justify-content:end }
+.routine-panel .card-actions { align-items:flex-start }
+.routine-panel .card-actions .btn,.routine-panel .folder-head button,.routine-panel .section-header button,.cal-header button,.sheet .sheet-header button,.sheet-footer .rest-pill button { min-height:44px; min-width:44px }
+.routine-panel .card-actions [data-start-routine] { min-width:92px }
+#historyRoutine { margin-bottom:12px; width:100%; min-height:44px }
+#historyRoutine[hidden],#bodyWeightChartCard[hidden] { display:none }
+.body-intro { padding:42px 22px; max-width:420px; margin:auto }
+.body-intro svg { display:block; margin:auto; width:86px; height:86px }
+.scope-row { display:flex; align-items:center; gap:14px }
+.scope-row .input { flex:1; min-width:0; font-size:.85rem; min-height:44px }
+.scope-row .motion-filter { min-height:44px; margin:0 }
+.star-ex::before { content:'☆'; font-size:1.25rem }
+.star-ex[aria-pressed=true]::before { content:'★'; color:#e99a16 }
+.catalog-row { content-visibility:auto; contain-intrinsic-size:auto 130px }
+.sheet #sessionProgress { display:block; border:0; border-radius:0; height:4px; width:100%; appearance:none; flex:none; background:var(--border); accent-color:var(--accent) }
+#sessionProgress::-webkit-progress-bar { background:var(--border) }
+#sessionProgress::-webkit-progress-value { background:var(--accent) }
+#finishPrompt:not([hidden]) { display:flex; align-items:center; gap:6px; background:var(--surface); padding:6px 12px; font-size:.84rem; border-bottom:1px solid var(--border) }
+#finishPrompt strong { flex:1 }
+#finishPrompt button { min-height:44px; padding:6px 10px }
+.sheet .set-row.next-set { background:color-mix(in srgb,var(--accent) 12%,transparent); box-shadow:inset 3px 0 var(--accent) }
+.sheet .set-row.completed .prev-cell { opacity:.7 }
+.sheet .check-btn { width:44px; height:44px }
+.sheet .set-input { min-height:46px }
+.sheet .set-row:focus-within { outline:1px solid var(--accent) }
+.sheet .set-row { scroll-margin-block:12px }
+.badge-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px }
+.badge-grid .award-row { flex-direction:column; gap:6px; margin:0; padding:10px 4px; text-align:center; min-width:0; content-visibility:auto; contain-intrinsic-size:auto 150px }
+.badge-grid .award-tile { width:min(68px,100%); height:auto; aspect-ratio:1 }
+.badge-grid .award-row:not(.earned) .award-icon { filter:grayscale(1) }
+.badge-grid .award-copy { width:100%; align-content:start; gap:3px }
+.badge-grid .award-copy b { font-size:.78rem; line-height:1.25 }
+.badge-grid .award-copy small { font-size:.6rem; letter-spacing:0; color:var(--muted) }
+.badge-grid .award-copy>span:not(.award-meter) { display:none }
+.badge-grid .award-amount { text-align:center; max-width:100%; font-size:.72rem; overflow-wrap:anywhere; white-space:normal }
+.award-filters #awardQuery { grid-column:auto }
+.award-filters { grid-template-columns:1.15fr 1fr }
+.award-filters .input { padding-inline:8px; min-height:42px }
+@media(min-width:600px) { .badge-grid { grid-template-columns:repeat(4,minmax(0,1fr)) } }
+@media(min-width:1024px) {
+  .bottom-nav,.app-shell:has(#syncStatusBtn:not(.hidden)) .bottom-nav { max-width:470px; top:5px }
+  .bottom-nav .nav-item { flex-direction:column; font-size:.76rem; gap:2px; padding:4px 0 }
+  .bottom-nav .nav-item.active::before { bottom:-4px; width:32px }
+}
+
+#activeWorkoutSheet:has(#finishPrompt:not([hidden])) #finishWorkoutBtn,
+.routine-panel [data-start-routine][hidden] { display:none }
+.routine-shelf>summary { cursor:pointer; min-height:48px; padding:14px 4px; font-weight:650; border-top:1px solid var(--border) }
+.routine-panel .card-actions .badge { align-self:center; margin-left:6px }
+#historyList .list-card { content-visibility:auto; contain-intrinsic-size:auto 160px }
+@media(prefers-reduced-motion:no-preference){
+  .sheet .check-btn { transition:background-color .16s ease }
+  .switcher button { transition:background-color .15s ease }
+}
