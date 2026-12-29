@@ -1,4 +1,4 @@
-const CACHE_NAME = '8bitgym-v63';
+const CACHE_NAME = '8bitgym-v64';
 const ASSETS = [
   './',
   './index.html',

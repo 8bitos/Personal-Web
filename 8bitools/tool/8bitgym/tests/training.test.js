@@ -221,3 +221,44 @@ test('maximum effort holds the load and evolution uses level thresholds',()=>{
   assert.deepEqual(tr.setGoals('weight_reps',[prev,prev]),[{weight:30,reps:12}]);
   assert.deepEqual([1,9,10,25,50,100,105].map(tr.tier),[0,0,1,2,3,4,4]);
 });
+
+test('routine optimizer orders push compounds by priority and keeps locked and superset positions', () => {
+  const catalog = [
+    { id:'bench', name:'Barbell Bench Press', muscle:'Chest', subMuscle:'mid_chest', type:'weight_reps' },
+    { id:'incline', name:'Incline Dumbbell Press', muscle:'Chest', subMuscle:'upper_chest', type:'weight_reps' },
+    { id:'ohp', name:'Dumbbell Shoulder Press', muscle:'Shoulders', subMuscle:'overhead_press', type:'weight_reps' },
+    { id:'raise', name:'Dumbbell Lateral Raise', muscle:'Shoulders', subMuscle:'side_delt', type:'weight_reps' },
+    { id:'push', name:'Triceps Pushdown', muscle:'Triceps', type:'weight_reps' }
+  ];
+  const list = ['raise','bench','push','incline','ohp'].map(exerciseId => ({ exerciseId, targetSets:3, targetReps:'8-12' }));
+  const original = structuredClone(list);
+  const order = options => tr.optimizeRoutine(list,catalog,options).map(row => list[row.index].exerciseId);
+  assert.deepEqual(order({ priority:'Chest' }), ['bench','incline','ohp','raise','push']);
+  assert.deepEqual(order({ priority:'Shoulders' }), ['ohp','bench','incline','raise','push']);
+  assert.deepEqual(list, original);
+
+  list[1].supersetGroup = 'A';
+  list[2].supersetGroup = 'A';
+  assert.deepEqual(order({ priority:'Shoulders', locked:[0] }), ['raise','bench','push','ohp','incline']);
+});
+
+test('routine optimizer suggests unused gym-friendly alternatives for similar or unavailable exercises', () => {
+  const chest = (id,name,subMuscle) => ({id,name,subMuscle,muscle:'Chest',type:'weight_reps'});
+  const catalog = [
+    chest('bench','Barbell Bench Press','mid_chest'),
+    chest('machine','Machine Chest Press','mid_chest'),
+    chest('incline','Incline Dumbbell Press','upper_chest'),
+    chest('fly','Pec Deck Fly','chest_isolation')
+  ];
+  const list = [{exerciseId:'bench'}, {exerciseId:'machine'}];
+  const plan = tr.optimizeRoutine(list,catalog,{unavailable:['incline'],equipped:['fly']});
+  assert.equal(plan[1].issue,'overlap');
+  assert.equal(plan[1].replacementId,'fly');
+  const blocked = tr.optimizeRoutine(list,catalog,{unavailable:['bench','incline','fly']});
+  assert.equal(blocked[0].issue,'unavailable');
+  assert.equal(blocked[0].replacementId,undefined);
+  const locked = tr.optimizeRoutine(list,catalog,{locked:[1]});
+  assert.equal(locked[1].reason,'fixed');
+  assert.equal(locked[1].replacementId,undefined);
+  assert.equal(locked[0].replacementId,'incline');
+});

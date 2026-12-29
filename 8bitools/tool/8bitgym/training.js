@@ -290,6 +290,99 @@ const GymTraining = (() => {
       muscle:[...muscleTotals(sessions,lookup)].sort((a,b)=>b[1].total-a[1].total)[0]?.[0]};
   }
 
-  return { tiers, tier, muscleTotals, band, plateaus, monthStats, weekPlan, estimateMinutes, loadPattern, stepLoad, setGoals, fillSets, workoutClock, workoutTime, fields, kg, display, normalize, valid, nextRoutine, working, target, reward };
+  function exerciseRole(exercise) {
+    if (exercise.muscle === 'Cardio' || exercise.type === 'distance_duration') return 'conditioning';
+    if (exercise.subMuscle === 'overhead_press') return 'compound';
+
+    const name = exercise.name.toLowerCase();
+    if (/\b(fly|flye|raise|curl|extension|pushdown|kickback|pullover|pec deck|butterfly)\b/.test(name)) return 'isolation';
+    if (/\b(press|squat|deadlift|row|pulldown|lunge|dip|step[- ]up|pull[- ]?up|chin[- ]?up|push[- ]?up|hip thrust)\b/.test(name)) return 'compound';
+    return 'other';
+  }
+
+  function exercisePattern(exercise) {
+    const name = exercise.name.toLowerCase();
+    const { muscle, subMuscle } = exercise;
+    if (muscle === 'Chest') {
+      if (/\b(fly|flye|pec deck|butterfly)\b/.test(name)) return 'chest-fly';
+      if (/\b(press|bench)\b/.test(name) && ['upper_chest', 'mid_chest', 'lower_chest'].includes(subMuscle)) {
+        return 'chest-press:' + subMuscle;
+      }
+    }
+    if (subMuscle === 'overhead_press') return 'overhead-press';
+    if (subMuscle === 'side_delt' && /\blateral raise\b/.test(name)) return 'lateral-raise';
+    if (muscle === 'Triceps' && /\bpushdown\b/.test(name)) return 'pushdown';
+    if (muscle === 'Triceps' && /\boverhead\b.*\bextension\b/.test(name)) return 'overhead-extension';
+    if (muscle === 'Lats' && /\b(pulldown|pull[- ]?up|chin[- ]?up)\b/.test(name)) return 'vertical-pull';
+    return 'exercise:' + exercise.id;
+  }
+
+  function optimizeRoutine(entries, catalog, { priority = '', locked = [], unavailable = [], equipped = [] } = {}) {
+    const byId = new Map(catalog.map(exercise => [exercise.id, exercise]));
+    const lockedPositions = new Set(locked);
+    const blocked = new Set(unavailable);
+    const owned = new Set(equipped);
+    const selected = new Set(entries.map(entry => entry.exerciseId));
+
+    const rows = entries.map((entry, index) => ({
+      index,
+      exercise: byId.get(entry.exerciseId),
+      fixed: Boolean(entry.supersetGroup) || lockedPositions.has(index) || !byId.has(entry.exerciseId)
+    }));
+    const occupiedPatterns = new Set(rows.filter(row => row.exercise).map(row => exercisePattern(row.exercise)));
+    const keptPatterns = new Set(rows.filter(row => row.fixed && row.exercise).map(row => exercisePattern(row.exercise)));
+    for (const row of rows) {
+      if (!row.exercise) continue;
+      const { exercise } = row;
+      const pattern = exercisePattern(exercise);
+      const unavailableHere = blocked.has(exercise.id);
+      const overlap = keptPatterns.has(pattern);
+      keptPatterns.add(pattern);
+      if (row.fixed || (!overlap && !unavailableHere)) continue;
+
+      const role = exerciseRole(exercise);
+      let bestScore = -Infinity;
+      for (const candidate of catalog) {
+        if (selected.has(candidate.id) || blocked.has(candidate.id) ||
+            candidate.muscle !== exercise.muscle || candidate.type !== exercise.type) continue;
+        const candidatePattern = exercisePattern(candidate);
+        if (overlap && (candidatePattern.startsWith('exercise:') ||
+            occupiedPatterns.has(candidatePattern) ||
+            keptPatterns.has(candidatePattern))) continue;
+
+        const score = (owned.has(candidate.id) ? 8 : 0) +
+          (candidatePattern === pattern ? 4 : 0) +
+          (exerciseRole(candidate) === role ? 2 : 0) +
+          (candidate.subMuscle === exercise.subMuscle ? 1 : 0);
+        if (score > bestScore) {
+          bestScore = score;
+          row.replacement = candidate;
+        }
+      }
+      row.issue = unavailableHere ? 'unavailable' : 'overlap';
+      if (row.replacement) {
+        selected.add(row.replacement.id);
+        keptPatterns.add(exercisePattern(row.replacement));
+      }
+    }
+
+    const rank = row => {
+      const role = exerciseRole(row.exercise);
+      const isPriority = row.exercise.muscle === priority;
+      if (role === 'compound') return isPriority ? 0 : 1;
+      if (role === 'isolation') return isPriority ? 2 : 3;
+      return role === 'conditioning' ? 5 : 4;
+    };
+    const movable = rows.filter(row => !row.fixed).sort((a, b) => rank(a) - rank(b));
+    let next = 0;
+    return rows.map(row => row.fixed ? row : movable[next++]).map(row => ({
+      index: row.index,
+      reason: row.fixed ? 'fixed' : ['priorityCompound', 'compound', 'priorityIsolation', 'isolation', 'other', 'conditioning'][rank(row)],
+      issue: row.issue,
+      replacementId: row.replacement?.id
+    }));
+  }
+
+  return { optimizeRoutine, tiers, tier, muscleTotals, band, plateaus, monthStats, weekPlan, estimateMinutes, loadPattern, stepLoad, setGoals, fillSets, workoutClock, workoutTime, fields, kg, display, normalize, valid, nextRoutine, working, target, reward };
 })();
 if (typeof module !== 'undefined') module.exports = GymTraining;

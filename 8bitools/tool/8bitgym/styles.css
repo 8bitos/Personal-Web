@@ -2802,3 +2802,15 @@ html:has(#modalBackdrop:not(.hidden)) { overflow:hidden; scrollbar-gutter:stable
   }
   #awardClose,#awardBack { min-height:44px }
 }
+
+/* Routine optimizer */
+.optimizer-action { min-height:44px }
+.optimizer-locks { border-block:1px solid var(--border); padding:6px 0 }
+.optimizer-locks summary { cursor:pointer; padding:10px 0 }
+.optimizer-locks label,.optimizer-swap { display:flex; align-items:center; gap:10px; min-height:44px; padding:6px 0 }
+.optimizer-locks input,.optimizer-swap input { flex:none; width:18px; height:18px; accent-color:var(--accent) }
+.optimizer-order { margin:0; padding-inline-start:26px }
+.optimizer-order li { padding:8px 4px; border-bottom:1px solid var(--border) }
+.optimizer-order small,.optimizer-swap small { display:block; margin-top:4px; color:var(--muted) }
+#optimizerSwaps:empty { display:none }
+#optimizerSwaps h4 { margin:0 0 8px }

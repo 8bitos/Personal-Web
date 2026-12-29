@@ -4982,6 +4982,100 @@
     mountPickerUI();
   }
 
+  function openRoutineOptimizer(draft, onReturn) {
+    const exercises = draft.exercises;
+    const labels = {
+      fixed: say('Posisi dikunci.', 'Position locked.'),
+      priorityCompound: say('Gerakan multi-sendi untuk otot prioritas.', 'Multi-joint exercise for your priority muscle.'),
+      compound: say('Gerakan multi-sendi sebelum isolasi.', 'Multi-joint exercise before isolation work.'),
+      priorityIsolation: say('Isolasi otot prioritas setelah gerakan multi-sendi.', 'Priority muscle isolation after multi-joint work.'),
+      isolation: say('Isolasi setelah gerakan multi-sendi.', 'Isolation after multi-joint work.'),
+      other: say('Gerakan tambahan.', 'Accessory exercise.'),
+      conditioning: say('Kardio di akhir sesi kekuatan.', 'Cardio after strength work.')
+    };
+    const muscles = [...new Set(exercises.map(item => getExerciseById(item.exerciseId).muscle))]
+      .filter(muscle => MUSCLE_GROUPS.includes(muscle) && muscle !== 'Cardio');
+    const gymItems = Object.entries(gymProfile()?.items || {});
+    const gymOptions = {
+      unavailable: gymItems.filter(([, gear]) => gear.unavailable).map(([id]) => id),
+      equipped: gymItems.filter(([, gear]) => !gear.unavailable).map(([id]) => id)
+    };
+
+    coachModal(say('Optimalkan Workout', 'Optimize Workout'), `
+      <button type="button" class="btn btn-ghost optimizer-action" id="optimizerBack">← ${say('Kembali ke rutinitas', 'Back to routine')}</button>
+      <div class="form-group">
+        <label for="optimizerPriority">${say('Otot prioritas', 'Priority muscle')}</label>
+        <select id="optimizerPriority" class="input">
+          <option value="">${say('Seimbang', 'Balanced')}</option>
+          ${muscles.map(muscle => `<option value="${esc(muscle)}">${esc(tMuscle(muscle))}</option>`).join('')}
+        </select>
+      </div>
+      <details class="optimizer-locks">
+        <summary>${say('Kunci gerakan dan posisinya', 'Lock exercises in place')}</summary>
+        ${exercises.map((item, index) => `<label><input type="checkbox" data-opt-lock="${index}" ${item.supersetGroup ? 'checked disabled' : ''}>
+          ${index + 1}. ${esc(getExerciseById(item.exerciseId).name)}${item.supersetGroup ? ' · Superset' : ''}</label>`).join('')}
+      </details>
+      <ol class="optimizer-order" id="optimizerOrder"></ol>
+      <div id="optimizerSwaps"></div>
+      <button type="button" class="btn btn-primary btn-block optimizer-action" id="optimizerApply">${say('Terapkan ke draf', 'Apply to draft')}</button>
+    `);
+
+    const priority = byId('optimizerPriority');
+    const order = byId('optimizerOrder');
+    const swaps = byId('optimizerSwaps');
+    const applyButton = byId('optimizerApply');
+    const unavailable = new Set(gymOptions.unavailable);
+    let plan = [];
+    let proposed = exercises;
+    let options;
+
+    function renderOrder() {
+      const accepted = new Map([...swaps.querySelectorAll('input:checked')].map(input =>
+        [Number(input.dataset.optSwap), input.value]));
+      const revised = exercises.map((item, index) =>
+        accepted.has(index) ? { ...item, exerciseId: accepted.get(index) } : item);
+      const finalPlan = accepted.size ? tr.optimizeRoutine(revised, state.exercises, options) : plan;
+      proposed = finalPlan.map(row => revised[row.index]);
+      order.innerHTML = finalPlan.map(row => {
+        const item = revised[row.index];
+        const exercise = getExerciseById(item.exerciseId);
+        const warning = unavailable.has(item.exerciseId) ? say(' · Alat ditandai tidak tersedia di My Gym.', ' · Marked unavailable in My Gym.') : '';
+        return `<li><strong>${esc(exercise.name)}</strong><small>${esc(labels[row.reason] + warning)}</small></li>`;
+      }).join('');
+      applyButton.disabled = proposed.every((item, index) => item === exercises[index]);
+    }
+
+    function refresh() {
+      const locked = [...document.querySelectorAll('[data-opt-lock]:checked')].map(input => Number(input.dataset.optLock));
+      const previouslyAccepted = new Set([...swaps.querySelectorAll('input:checked')].map(input => input.value));
+      options = { ...gymOptions, priority: priority.value, locked };
+      plan = tr.optimizeRoutine(exercises, state.exercises, options);
+      const suggestions = plan.filter(row => row.issue);
+      swaps.innerHTML = suggestions.length ? `<h4>${say('Pilihan pengganti', 'Optional swaps')}</h4>` + suggestions.map(row => {
+        const name = getExerciseById(exercises[row.index].exerciseId).name;
+        const message = row.issue === 'overlap' ? say('Pola gerak mirip dengan pilihan lain.', 'Similar movement pattern to another selection.')
+          : say('Gerakan ini ditandai tidak tersedia di My Gym.', 'This exercise is marked unavailable in My Gym.');
+        if (!row.replacementId) return `<p class="muted">${esc(name)} · ${message} ${say('Belum ada pengganti yang cocok.', 'No suitable replacement found.')}</p>`;
+        const replacement = getExerciseById(row.replacementId);
+        const gymNote = gymOptions.equipped.includes(replacement.id) ? ' · My Gym' : '';
+        return `<label class="optimizer-swap"><input type="checkbox" data-opt-swap="${row.index}" value="${esc(replacement.id)}" ${previouslyAccepted.has(replacement.id) ? 'checked' : ''}>
+          <span><strong>${esc(name)} → ${esc(replacement.name)}</strong><small>${esc(message + gymNote)}</small></span></label>`;
+      }).join('') : '';
+      renderOrder();
+    }
+
+    priority.onchange = refresh;
+    document.querySelectorAll('[data-opt-lock]').forEach(input => { input.onchange = refresh; });
+    swaps.onchange = renderOrder;
+    byId('optimizerBack').onclick = onReturn;
+    byId('coachClose').onclick = onReturn;
+    applyButton.onclick = () => {
+      draft.exercises = proposed;
+      onReturn();
+    };
+    refresh();
+  }
+
   function openRoutineModal(routineId = null) {
     const existing = routineId ? state.routines.find((r) => r.id === routineId) : null;
     const draft = existing
@@ -5025,6 +5119,7 @@
         </div>
         <div class="stack-list">${itemsHtml}</div>
         <button class="btn btn-secondary btn-block" id="routineAddExBtn">${esc(t('btnRoutineAddEx'))}</button>
+        ${draft.exercises.length >= 2 ? `<button type="button" class="btn btn-secondary btn-block optimizer-action" id="optimizeRoutineBtn">${say('Optimalkan Workout', 'Optimize Workout')}</button>` : ''}
         <button class="btn btn-primary btn-block" id="saveRoutineBtn">${esc(t('btnSaveRoutine'))}</button>
       `);
 
@@ -5059,6 +5154,8 @@
           renderRoutineEditor();
         });
       });
+      const optimizer = byId('optimizeRoutineBtn');
+      if (optimizer) optimizer.onclick = () => openRoutineOptimizer(draft, renderRoutineEditor);
       document.getElementById('saveRoutineBtn').addEventListener('click', async () => {
         if (!draft.name.trim()) {
           await uiAlert(t('alertRoutineName'));
