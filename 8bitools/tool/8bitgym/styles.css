@@ -265,6 +265,8 @@ html, body {
   box-shadow: 0 0 0 3px rgba(96, 165, 250, 0.25);
 }
 
+.sync-dot.sync-conflict { background: #e99a32; }
+
 .sync-dot.syncing {
   background: var(--warning);
 }

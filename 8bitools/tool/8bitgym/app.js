@@ -151,7 +151,11 @@
       if (ref) {
         byId.set(ex.id, { ...ex, ...ref, type:ex.id.startsWith('fdb-') && ex.type ? ex.type : ref.type });
       } else {
-        byId.set(ex.id, { secondary: [], type: 'weight_reps', ...ex });
+        const custom = { secondary: [], type: 'weight_reps', ...ex };
+        if (custom.equipment === 'Barbell' && demos.getPattern(custom) === 'close_db_bench') {
+          custom.equipment = 'Dumbbell';
+        }
+        byId.set(ex.id, custom);
       }
     }
     for (const ref of DEFAULT_EXERCISES) {
@@ -648,11 +652,15 @@
     label.textContent = text;
   }
 
+  let cloudBusy = false;
+  let cloudConflictUid = null;
+
   function refreshSyncStatusUI() {
     const user = getCloudUser();
     if (user) {
       const shortName = user.displayName || (user.email ? user.email.split('@')[0] : '') || t('syncSynced');
-      setSyncUI('online', shortName, true);
+      if (cloudConflictUid === user.uid) setSyncUI('sync-conflict', say('Konflik backup','Backup conflict'), true);
+      else setSyncUI('online', shortName, true);
     } else {
       setSyncUI('offline', '', false);
     }
@@ -660,13 +668,19 @@
 
   async function pushToDrive(silent = false) {
     const api = getCloudApi();
-    if (!api || !api.getUser()) return;
+    const user = api?.getUser();
+    if (!user || cloudBusy) return;
+    cloudBusy = true;
     setSyncUI('syncing', t('syncSaving'), true);
     try {
-      const payload = {
-        updatedAt: new Date().toISOString(),
+      const sourceState = state;
+      const payload = structuredClone({
         settings: {
           massUnit: 'kg',
+          starredExercises: state.settings.starredExercises || [],
+          smartFinish: state.settings.smartFinish !== false,
+          reminderMinutes: state.settings.reminderMinutes ?? 15,
+          haptic: Boolean(state.settings.haptic),
           lang: curLang(),
           theme: curTheme(),
           unit: state.settings.unit,
@@ -685,21 +699,54 @@
         pinnedNotes: state.pinnedNotes,
         exerciseRestTimers: state.exerciseRestTimers,
         measurements: state.measurements
-      };
-      await api.saveBackup(payload);
-      state.settings.lastSyncAt = new Date().toISOString();
+      });
+      const baseline = state.settings.cloudBaseline;
+      const expected = baseline?.uid === user.uid ? baseline.updatedAt : null;
+      let result = await api.saveBackup(payload, expected, user.uid);
+      if (result.conflict) {
+        cloudConflictUid = user.uid;
+        if (silent) return;
+        const remote = result.remote;
+        const deviceCount = payload.workouts.length;
+        const cloudCount = remote?.workouts?.length ?? 0;
+        const message = remote ? say(
+          `Cadangan cloud berbeda. Perangkat ini punya ${deviceCount} sesi dan cloud punya ${cloudCount} sesi. Jika ingin memulihkan versi cloud, batalkan lalu pilih Pulihkan dari Cloud. Jika memilih Ganti Cadangan Cloud, versi cloud sekarang akan disimpan di Versi Cadangan Lokal sebelum diganti.`,
+          `The cloud backup has a different version. This device has ${deviceCount} workouts and the cloud has ${cloudCount}. To restore the cloud version, cancel and choose Restore from Cloud. If you replace the cloud backup, its current version will first be saved under Backup Versions on this device.`)
+          : say('Cadangan sebelumnya sudah dihapus. Buat cadangan cloud baru dari perangkat ini?',
+            'The previous backup was deleted. Create a new cloud backup from this device?');
+        const confirmText = remote ? say('Ganti cadangan cloud','Replace cloud backup') : say('Buat cadangan','Create backup');
+        if (!await uiConfirm(message, { confirmText, danger:Boolean(remote) })) return;
+        if (api.getUser()?.uid !== user.uid || state !== sourceState) return;
+        if (remote && !await saveBackupVersion(say('Cloud sebelum diganti','Cloud before replacement'), remote)) return;
+        result = await api.saveBackup(payload, remote ? String(remote.updatedAt ?? '') : null, user.uid);
+        if (result.conflict) {
+          await uiAlert(say('Cloud berubah lagi. Periksa cadangan terbaru sebelum mencoba ulang.',
+            'The cloud backup changed again. Review the latest backup before retrying.'));
+          return;
+        }
+      }
+      if (api.getUser()?.uid !== user.uid || state !== sourceState) return;
+      state.settings.cloudBaseline = { uid:user.uid, updatedAt:result.updatedAt };
+      state.settings.lastSyncAt = result.updatedAt;
+      cloudConflictUid = null;
       saveState();
-      refreshSyncStatusUI();
       if (!silent) await uiAlert(t('alertDriveSaved'));
     } catch (err) {
-      refreshSyncStatusUI();
       if (!silent) await uiAlert(t('alertDriveSaveErr', { msg: err.message }));
+    } finally {
+      cloudBusy = false;
+      refreshSyncStatusUI();
     }
   }
 
   async function pullFromDrive(silent = false) {
     const api = getCloudApi();
-    if (!api || !api.getUser()) return;
+    const user = api?.getUser();
+    if (!user || cloudBusy) return;
+    const activeSessionNotice = () => uiAlert(say('Selesaikan sesi aktif dulu.', 'Finish the active session first.'));
+    if (state.activeWorkout) return activeSessionNotice();
+    const localVersion = localStorage.getItem(STORAGE_KEY);
+    cloudBusy = true;
     setSyncUI('syncing', t('syncPulling'), true);
     try {
       const remote = await api.loadBackup();
@@ -709,7 +756,15 @@
         return;
       }
       if (Array.isArray(remote.exercises) && Array.isArray(remote.workouts)) {
-        if(!await snapshot(say('Sebelum pemulihan cloud','Before cloud restore'))) { setSyncUI('idle','',false); refreshSyncStatusUI();return; }
+        if (api.getUser()?.uid !== user.uid) return;
+        if (state.activeWorkout) return await activeSessionNotice();
+        if (!await snapshot(say('Sebelum pemulihan cloud','Before cloud restore'))) return;
+        if (api.getUser()?.uid !== user.uid) return;
+        if (state.activeWorkout) return await activeSessionNotice();
+        if (localStorage.getItem(STORAGE_KEY) !== localVersion) {
+          return await uiAlert(say('Data lokal berubah saat pemulihan. Buka lagi cadangan cloud untuk membandingkan versi terbaru.',
+            'Local data changed during restore. Reopen the cloud backup to compare with the latest version.'));
+        }
         tr.normalize(remote);
         state.exercises = mergeBuiltInExercises(remote.exercises);
         state.folders = Array.isArray(remote.folders) ? remote.folders : state.folders;
@@ -719,14 +774,16 @@
         state.exerciseRestTimers = remote.exerciseRestTimers || state.exerciseRestTimers;
         state.measurements = Array.isArray(remote.measurements) ? remote.measurements : state.measurements;
         if (remote.settings) {
-          for(const key of ['planner','gyms','gymId','muscleGoals','awards']) if(key in remote.settings) state.settings[key]=remote.settings[key];
+          for(const key of ['planner','gyms','gymId','muscleGoals','awards','starredExercises','smartFinish','reminderMinutes','haptic']) if(key in remote.settings) state.settings[key]=remote.settings[key];
           if (remote.settings.lang) state.settings.lang = remote.settings.lang;
           if (remote.settings.theme) state.settings.theme = remote.settings.theme;
           state.settings.unit = remote.settings.unit || state.settings.unit;
           state.settings.defaultRestSec = remote.settings.defaultRestSec || state.settings.defaultRestSec;
           state.settings.dumbbellPerHand = Boolean(remote.settings.dumbbellPerHand);
         }
+        state.settings.cloudBaseline = { uid:user.uid, updatedAt:String(remote.updatedAt ?? '') };
         state.settings.lastSyncAt = new Date().toISOString();
+        cloudConflictUid = null;
         saveState();
         applyTheme();
         applyStaticTranslations();
@@ -735,8 +792,10 @@
         if (!silent) await uiAlert(t('alertDrivePulled'));
       }
     } catch (err) {
-      refreshSyncStatusUI();
       if (!silent) await uiAlert(t('alertDrivePullErr', { msg: err.message }));
+    } finally {
+      cloudBusy = false;
+      refreshSyncStatusUI();
     }
   }
 
@@ -756,8 +815,9 @@
       if (!user) return; // redirect fallback
       state.settings.googleEmail = user.email || '';
       saveState();
-      if (afterConnectAction === 'pull') await pullFromDrive(false);
-      else await pushToDrive(false);
+      if (afterConnectAction === 'pull') {
+        if (await uiConfirm(t('confirmPullDrive'), { danger: false })) await pullFromDrive(false);
+      } else await pushToDrive(false);
       if (!document.getElementById('modalBackdrop').classList.contains('hidden')) openSettingsModal();
     } catch (err) {
       refreshSyncStatusUI();
@@ -772,6 +832,8 @@
     if (api) await api.signOutUser();
     state.settings.googleEmail = '';
     state.settings.lastSyncAt = null;
+    delete state.settings.cloudBaseline;
+    cloudConflictUid = null;
     saveState();
     refreshSyncStatusUI();
   }
@@ -3248,9 +3310,12 @@
     }finally{db.close();}
   }
 
-  async function snapshot(reason) {
-    const {googleEmail,googleClientId,lastSyncAt,...settings}=state.settings;
-    const data={...state,settings,activeWorkout:null,massUnit:'kg',exercises:customExercises()};
+  function snapshot(reason) {
+    const {googleEmail,googleClientId,lastSyncAt,cloudBaseline,...settings}=state.settings;
+    return saveBackupVersion(reason,{...state,settings,activeWorkout:null,massUnit:'kg',exercises:customExercises()});
+  }
+
+  async function saveBackupVersion(reason, data) {
     try {
       await versions('add',{reason,date:Date.now(),data:structuredClone(data)});
       return true;
@@ -3267,7 +3332,7 @@
       <p class="muted">${say('20 versi terakhir di browser ini. Tidak termasuk foto alat atau sesi aktif.','Last 20 versions in this browser. Excludes equipment photos and active sessions.')}</p>
       <button class="btn btn-primary" id="makeSnapshot">${say('Buat cadangan','Create backup')}</button>
       ${records.map(({reason,date,data},i)=>`<div class="list-card"><b>${esc(reason)}</b>
-        <p class="muted">${new Date(date).toLocaleString(localeTag())} · ${data.workouts.length} ${say('sesi','sessions')} · ${data.routines.length} ${say('rutinitas','routines')}</p>
+        <p class="muted">${new Date(date).toLocaleString(localeTag())} · ${data.workouts?.length ?? 0} ${say('sesi','sessions')} · ${data.routines?.length ?? 0} ${say('rutinitas','routines')}</p>
         <button class="btn btn-secondary" data-revert="${i}">${say('Pulihkan','Restore')}</button></div>`).join('')}`);
     byId('makeSnapshot').onclick=async()=>{
       if(await snapshot(say('Manual','Manual'))) awardEvent('backup');
@@ -3289,7 +3354,7 @@
   function renderMonthlyReportCard() {
     const card = document.getElementById('monthlyReportCard');
     if (!card) return;
-    const now = new Date();
+    const now = calendarCursor;
     const curMonth = now.getMonth();
     const curYear = now.getFullYear();
 
@@ -3368,14 +3433,14 @@
       <div class="cal-key"><i></i>1–7 <i></i>8–14 <i></i>15+ set</div>
     `;
 
-    document.getElementById('calPrevBtn').addEventListener('click', () => {
-      calendarCursor = new Date(year, month - 1, 1);
+    const visitMonth = (offset, buttonId) => {
+      calendarCursor = new Date(year, month + offset, 1);
       renderCalendarCard();
-    });
-    document.getElementById('calNextBtn').addEventListener('click', () => {
-      calendarCursor = new Date(year, month + 1, 1);
-      renderCalendarCard();
-    });
+      if (byId('historyInsights').open) renderMonthlyReportCard();
+      byId(buttonId).focus({ preventScroll: true });
+    };
+    byId('calPrevBtn').onclick = () => visitMonth(-1, 'calPrevBtn');
+    byId('calNextBtn').onclick = () => visitMonth(1, 'calNextBtn');
     card.querySelectorAll('[data-cal-key]').forEach((el) => {
       el.addEventListener('click', () => {
         const key = el.dataset.calKey;
@@ -5053,9 +5118,14 @@
       const suggestions = plan.filter(row => row.issue);
       swaps.innerHTML = suggestions.length ? `<h4>${say('Pilihan pengganti', 'Optional swaps')}</h4>` + suggestions.map(row => {
         const name = getExerciseById(exercises[row.index].exerciseId).name;
-        const message = row.issue === 'overlap' ? say('Pola gerak mirip dengan pilihan lain.', 'Similar movement pattern to another selection.')
+        const other = row.overlapId ? getExerciseById(row.overlapId) : null;
+        const movement = other && row.issue === 'overlap'
+          ? say('Pola gerak mirip dengan ', 'Similar movement pattern to ') + other.name + '.'
           : say('Gerakan ini ditandai tidak tersedia di My Gym.', 'This exercise is marked unavailable in My Gym.');
-        if (!row.replacementId) return `<p class="muted">${esc(name)} · ${message} ${say('Belum ada pengganti yang cocok.', 'No suitable replacement found.')}</p>`;
+        const equipment = other && row.issue === 'overlap' && other.equipment !== getExerciseById(exercises[row.index].exerciseId).equipment
+          ? say(' Alatnya berbeda, jadi keduanya tetap bisa dipakai.', ' The equipment differs, so you can keep both.') : '';
+        const message = movement + equipment;
+        if (!row.replacementId) return `<p class="muted">${esc(name)} · ${esc(message)} ${say('Belum ada pengganti yang cocok.', 'No suitable replacement found.')}</p>`;
         const replacement = getExerciseById(row.replacementId);
         const gymNote = gymOptions.equipped.includes(replacement.id) ? ' · My Gym' : '';
         return `<label class="optimizer-swap"><input type="checkbox" data-opt-swap="${row.index}" value="${esc(replacement.id)}" ${previouslyAccepted.has(replacement.id) ? 'checked' : ''}>
@@ -5628,6 +5698,7 @@
         ${emailInfo}
         ${syncTimeInfo}
         ${configHint}
+        ${isSignedIn && cloudConflictUid===user.uid ? `<p role="status">${say('Cadangan cloud berbeda. Pilih Simpan ke Cloud untuk membandingkan versi atau Pulihkan dari Cloud untuk memulihkan data.', 'The cloud backup differs. Choose Save to Cloud to compare versions or Restore from Cloud to recover the backup.')}</p>` : ''}
         <div class="card-actions">
           ${isSignedIn
             ? `<button class="btn btn-primary btn-sm" id="pushDriveBtn">${esc(t('btnPushDrive'))}</button>
@@ -5724,7 +5795,8 @@
     byId('localVersions').onclick=openVersions;
     document.getElementById('exportJsonBtn').addEventListener('click', () => {
       awardEvent('backup');
-      const blob = new Blob([JSON.stringify({ ...state, massUnit: 'kg' }, null, 2)], { type: 'application/json' });
+      const {cloudBaseline,...settings}=state.settings;
+      const blob = new Blob([JSON.stringify({ ...state, settings, massUnit: 'kg' }, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -5869,6 +5941,8 @@
             measurements: Array.isArray(parsed.measurements) ? parsed.measurements : [],
             activeWorkout: null
           };
+          delete state.settings.cloudBaseline;
+          state.settings.lastSyncAt = null;
           saveState();
           applyTheme();
           applyStaticTranslations();

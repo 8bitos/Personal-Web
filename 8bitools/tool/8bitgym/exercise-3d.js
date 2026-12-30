@@ -172,7 +172,13 @@ function getCameraCoords(preset) {
 
 // Compute world-space targets for every pattern with zero clipping
 const cyclic = new Set(['treadmill','bike','jump_rope','stairmaster','farmer_walk','boxing','swimming','walking_lunge','dead_bug','bicycle_crunch','alternate_curl','mountain_climber','jumping_jack','high_knees','box_jump']);
-function computePose(pattern, p, equip, exName) {
+const overheadCablePulls = new Set(['pulldown','machine_pulldown','single_arm_pulldown','kneeling_pulldown','iliac_pulldown','band_pulldown','single_machine_pulldown']);
+
+function coasterTrackHeight(z) {
+  return .245 + .57 * (z + .40) ** 2;
+}
+
+function computePose(pattern, p, equip, exName = '') {
   const V = (x, y, z) => new THREE.Vector3(x, y, z);
   const out = {
     hipCenter: V(0, 0.88, 0),
@@ -482,6 +488,7 @@ function computePose(pattern, p, equip, exName) {
     }
     case 'bench_bb':
     case 'close_bench':
+    case 'close_db_bench':
     case 'bench_db': {
       out.bench = 'flat';
       out.hipCenter.set(0, 0.56, 0.22);
@@ -491,14 +498,15 @@ function computePose(pattern, p, equip, exName) {
       out.ankleR.set(-0.23, 0.04, 0.58);
       out.kneePoleL.set(0.24, 0.58, 0.58);
       out.kneePoleR.set(-0.24, 0.58, 0.58);
-      const isClose = pattern === 'close_bench' || /hex|squeeze/i.test(exName || '');
-      const gx = isClose ? (pattern==='bench_db'?0.085:0.16) : /wide-grip/i.test(exName) ? 0.38 : 0.28;
+      const dumbbells = pattern === 'bench_db' || pattern === 'close_db_bench';
+      const isClose = pattern === 'close_bench' || pattern === 'close_db_bench' || /hex|squeeze/i.test(exName);
+      const gx = isClose ? (dumbbells ? .092 : .16) : /wide-grip/i.test(exName) ? .38 : .28;
       const gy = 0.74 + 0.34 * p;
       out.gripL.set(gx, gy, -0.24);
       out.gripR.set(-gx, gy, -0.24);
       out.elbowPoleL.set(isClose ? 0.28 : 0.50, 0.46, isClose ? 0.05 : -0.12);
       out.elbowPoleR.set(isClose ? -0.28 : -0.50, 0.46, isClose ? 0.05 : -0.12);
-      out.weightType = pattern === 'bench_db' ? 'dumbbells' : 'barbell';
+      out.weightType = dumbbells ? 'dumbbells' : 'barbell';
       out.barPos = V(0, gy, -0.24);
       out.camTarget.set(0, 0.62, 0);
       break;
@@ -1027,6 +1035,7 @@ function computePose(pattern, p, equip, exName) {
     case 'seated_row':
     case 'face_pull': {
       const fp = pattern === 'face_pull';
+      const vBar = !fp && /v[- ]bar/i.test(exName);
       out.frame = fp ? 'cable_high' : 'cable_low';
       if (!fp) {
         out.bench = 'flat';
@@ -1039,14 +1048,14 @@ function computePose(pattern, p, equip, exName) {
       }
       const gy = fp ? 1.26 + 0.14 * p : 0.78 + 0.04 * p;
       const gz = (fp ? 0.42 : 0.36) - 0.22 * p;
-      const gx = fp ? 0.14 + 0.16 * p : /wide/i.test(exName) ? 0.34 : 0.12;
+      const gx = fp ? 0.14 + 0.16 * p : vBar ? .092 : /wide/i.test(exName) ? 0.34 : 0.12;
       out.gripL.set(gx, gy, gz);
       out.gripR.set(-gx, gy, gz);
       out.elbowPoleL.set(0.38, gy - 0.04, gz - 0.22);
       out.elbowPoleR.set(-0.38, gy - 0.04, gz - 0.22);
-      out.cableAnchor = fp ? V(0, 1.98, 0.52) : V(0, 0.42, 0.66);
-      out.cableTargetL = V(0, gy, gz);
-      out.weightType = fp || gx<.2 ? 'handles' : 'lat_bar';
+      out.cableAnchor = fp ? V(0, 1.98, 0.18) : V(0, 0.26, 0.66);
+      out.cableTargetL = V(0, gy, gz + (vBar ? .125 : 0));
+      out.weightType = vBar ? 'v_bar' : fp || gx<.2 ? 'handles' : 'lat_bar';
       if (out.weightType==='handles') {
         out.fork=true;
         out.cableTargetL.z+=.12;
@@ -1087,6 +1096,11 @@ function computePose(pattern, p, equip, exName) {
       break;
     }
     case 'machine_pulldown':
+    case 'single_machine_pulldown':
+    case 'band_pulldown':
+    case 'kneeling_pulldown':
+    case 'single_arm_pulldown':
+    case 'iliac_pulldown':
     case 'pulldown': {
       out.frame = 'cable_high';
       out.bench = 'seated';
@@ -1097,14 +1111,26 @@ function computePose(pattern, p, equip, exName) {
       out.ankleR.set(-0.18, 0.04, 0.42);
       out.kneePoleL.set(0.18, 0.52, 0.42);
       out.kneePoleR.set(-0.18, 0.52, 0.42);
-      const machine = pattern==='machine_pulldown';
-      const vBar = !machine && /v-bar/i.test(exName);
-      const narrow = !machine && /close|v-bar|underhand|reverse/i.test(exName);
+      const band = pattern === 'band_pulldown';
+      const kneeling = band || pattern === 'kneeling_pulldown' || pattern === 'iliac_pulldown';
+      const oneArm = ['single_arm_pulldown','single_machine_pulldown','iliac_pulldown'].includes(pattern);
+      if (kneeling) {
+        out.bench = null;
+        out.hipCenter.y = .49;
+        out.shoulderCenter.y = .97;
+        out.ankleL.set(.155,.055,-.365);
+        out.ankleR.set(-.155,.055,-.365);
+        out.kneePoleL.set(.155,.045,.11);
+        out.kneePoleR.set(-.155,.045,.11);
+      } else {
+        out.bench = 'pulldown_seat';
+      }
+      const vBar = !oneArm && /v-bar/i.test(exName);
+      const narrow = /close|v-bar|underhand|reverse/i.test(exName);
       const gx = vBar ? .092 : narrow ? .18 : .35;
-      const angle = .39-.78*p;
-      const gz = machine ? -.46+.645*Math.cos(angle) : .18-.045*p*p;
+      const gz = .18-.045*p*p;
       const reach = Math.sqrt(.565**2-(gx-.19)**2-.24**2);
-      const gy = machine ? 1.26+.645*Math.sin(angle) : 1+reach*(1-p)+.022*p;
+      const gy = out.shoulderCenter.y + reach*(1-p)+.022*p;
       out.gripL.set(gx,gy,gz);
       out.gripR.set(-gx,gy,gz);
       // Use a shoulder-relative bend plane. A wrist-relative pole can pass
@@ -1112,33 +1138,68 @@ function computePose(pattern, p, equip, exName) {
       out.elbowPoleL.set(vBar ? .59 : narrow ? .39 : .57,0,narrow ? -.10 : -.28);
       out.elbowPoleR.copy(out.elbowPoleL);
       out.elbowPoleR.x *= -1;
-      if (machine) {
-        out.frame = null;
-        out.weightType = 'machine_handles';
-        // The load is mounted on the far side of the pivot.
-        out.load = V(0,1.26-.32*Math.sin(angle),-.46-.32*Math.cos(angle));
-      } else {
-        out.weightType = vBar ? 'v_bar' : 'lat_bar';
-        out.barPos = V(0,gy,gz);
-        out.cableAnchor = V(0,1.98,.18);
-        out.cableTargetL = V(0,gy+(vBar ? .10 : 0),gz);
-        out.stackLift = out.cableAnchor.distanceTo(out.cableTargetL) - (1.98-1-reach-(vBar ? .10 : 0));
+
+      out.weightType = vBar ? 'v_bar' : 'lat_bar';
+      out.barPos = V(0,gy,gz);
+      out.cableAnchor = V(0,1.98,.18);
+      out.cableTargetL = V(0,gy+(vBar ? .10 : 0),gz);
+      if (oneArm) {
+        out.gripL.set(.27-.11*p, out.shoulderCenter.y+.51-.55*p, .165-.055*p);
+        out.gripR.set(-.19,.56,.23);
+        out.elbowPoleL.set(.45,0,-.18);
+        out.elbowPoleR.set(-.36,.68,-.12);
+        out.weightType = 'handle_left';
+        out.cableTargetL.copy(out.gripL).add(V(0,.065,0));
       }
-      out.camTarget.set(0,machine ? .82 : .98,0);
+      const start = oneArm ? V(.27,out.shoulderCenter.y+.575,.165) : V(0,out.shoulderCenter.y+reach+(vBar?.10:0),.18);
+      out.stackLift = out.cableAnchor.distanceTo(out.cableTargetL) - out.cableAnchor.distanceTo(start);
+      if (band) {
+        out.frame = null;
+        out.weightType = 'band';
+        out.cableTargetL = null;
+      }
+      out.camTarget.set(0,1.02,-.10);
       break;
     }
+    case 'ab_coaster': {
+      const kneeZ = -.40 + .61 * p;
+      const kneeY = coasterTrackHeight(kneeZ) + .055;
+      const hipZ = kneeZ - (.09 + .29 * p);
+      const hipY = kneeY + Math.sqrt(L_THIGH ** 2 - (hipZ-kneeZ) ** 2);
+      out.hipCenter.set(0,hipY,hipZ);
+      out.shoulderCenter.set(0,1.13,.085);
+      out.torsoForward.set(0,.1,1);
+      out.kneePoleL.set(.105,kneeY,kneeZ);
+      out.kneePoleR.set(-.105,kneeY,kneeZ);
+      out.ankleL.set(.105,kneeY,kneeZ-L_SHIN);
+      out.ankleR.set(-.105,kneeY,kneeZ-L_SHIN);
+      out.gripL.set(.205,1.11,.50);
+      out.gripR.set(-.205,1.11,.50);
+      out.elbowPoleL.set(.21,.91,.32);
+      out.elbowPoleR.set(-.21,.91,.32);
+      out.sled = V(0,kneeY-.045,kneeZ);
+      out.camTarget.set(0,.69,.015);
+      break;
+    }
+    case 'rope_straight_arm_pd':
     case 'straight_arm_pd': {
+      const rope = pattern === 'rope_straight_arm_pd';
       out.frame = 'cable_high';
       const ang = 0.25 + 1.00 * p;
       const gy = 1.36 - Math.sin(ang) * 0.50;
       const gz = 0.04 + Math.cos(ang) * 0.50;
-      out.gripL.set(0.22, gy, gz);
-      out.gripR.set(-0.22, gy, gz);
+      const width = rope ? .12+.05*p : .22;
+      out.gripL.set(width, gy, gz);
+      out.gripR.set(-width, gy, gz);
       out.elbowPoleL.set(0.24, gy + 0.12, gz - 0.10);
       out.elbowPoleR.set(-0.24, gy + 0.12, gz - 0.10);
-      out.cableAnchor = V(0, 1.98, 0.52);
+      out.cableAnchor = V(0, 1.98, .18);
       out.cableTargetL = V(0, gy, gz);
-      out.weightType = 'cable_bar';
+      out.weightType = rope ? 'rope' : 'cable_bar';
+      if (rope) {
+        out.fork = true;
+        out.cableTargetL.lerp(out.cableAnchor,.12);
+      }
       break;
     }
     case 'pullover_db': {
@@ -1161,8 +1222,16 @@ function computePose(pattern, p, equip, exName) {
       out.barPos = V(0, gy, gz);
       break;
     }
+    case 'incline_shrug':
     case 'shrug': {
       const lift = 0.06 * p;
+      if (pattern==='incline_shrug') {
+        const pose = computePose('row_incline',0,equip,exName);
+        pose.shoulderCenter.y+=lift;
+        pose.gripL.y+=lift;
+        pose.gripR.y+=lift;
+        return pose;
+      }
       out.hipCenter.set(0, 0.88 + lift * 0.2, 0);
       out.shoulderCenter.set(0, 1.36 + lift, 0);
       const isBB = equip === 'Barbell' || equip === 'Smith Machine' || equip === 'Cable';
@@ -1172,6 +1241,12 @@ function computePose(pattern, p, equip, exName) {
       out.gripR.set(-gx, 0.82 + lift, gz);
       out.weightType = isBB ? 'barbell' : 'dumbbells';
       out.barPos = V(0, 0.82 + lift, gz);
+      if (equip==='Cable') {
+        out.frame='cable_low';
+        out.weightType='cable_bar';
+        out.cableAnchor=V(0,.26,.66);
+        out.cableTargetL=out.barPos;
+      }
       break;
     }
     case 'farmer_walk': {
@@ -1199,18 +1274,30 @@ function computePose(pattern, p, equip, exName) {
     }
     case 'curl_bb':
     case 'curl_db':
+    case 'seated_curl':
     case 'curl_cable': {
+      const seated = pattern === 'seated_curl';
+      if (seated) {
+        out.bench = 'seated';
+        out.hipCenter.set(0,.52,0);
+        out.shoulderCenter.set(0,1,-.02);
+        out.ankleL.set(.18,.04,.42);
+        out.ankleR.set(-.18,.04,.42);
+        out.kneePoleL.set(.18,.52,.42);
+        out.kneePoleR.set(-.18,.52,.42);
+        out.camTarget.set(0,.77,0);
+      }
       if (pattern === 'curl_cable') out.frame = 'cable_low';
       // Fixed upper arms, with the grip tracing a forearm-length arc around each elbow.
-      const gx = pattern === 'curl_db' ? .275 : /wide/i.test(exName) ? .32 : /close/i.test(exName) ? .12 : .23;
+      const gx = pattern === 'curl_db' || seated ? .275 : /wide/i.test(exName) ? .32 : /close/i.test(exName) ? .12 : .23;
       const angle = pattern==='curl_cable' ? .49 + 1.80*p : .28 + 2.01*p;
       const ey = out.shoulderCenter.y - Math.sqrt(L_UARM**2 - (gx-.19)**2);
       const gy = ey - L_FARM*Math.cos(angle);
-      const gz = L_FARM*Math.sin(angle);
+      const gz = out.shoulderCenter.z + L_FARM*Math.sin(angle);
       out.gripL.set(gx,gy,gz);
       out.gripR.set(-gx,gy,gz);
-      out.elbowPoleL.set(gx,ey,0);
-      out.elbowPoleR.set(-gx,ey,0);
+      out.elbowPoleL.set(gx,ey,out.shoulderCenter.z);
+      out.elbowPoleR.set(-gx,ey,out.shoulderCenter.z);
       out.weightType = pattern === 'curl_bb' ? 'barbell' : pattern === 'curl_cable' ? 'cable_bar' : 'dumbbells';
       out.barPos = V(0, gy, gz);
       if (pattern === 'curl_cable') { out.cableTargetL = V(0, gy, gz); out.cableAnchor = V(0,.26,.66); }
@@ -1298,6 +1385,7 @@ function computePose(pattern, p, equip, exName) {
       out.barPos = V(0, gy, gz);
       break;
     }
+    case 'single_tricep_pushdown':
     case 'tricep_pushdown': {
       out.frame = 'cable_high';
       const ang = 1.95 - 1.55 * p;
@@ -1309,16 +1397,23 @@ function computePose(pattern, p, equip, exName) {
       out.gripR.set(-0.20, gy, gz);
       out.elbowPoleL.set(0.23, ey, -0.06);
       out.elbowPoleR.set(-0.23, ey, -0.06);
+      if (pattern === 'single_tricep_pushdown') {
+        out.gripR.set(-.22,.86,.08);
+        out.weightType = 'handle_left';
+        out.cableAnchor = V(0,1.98,.18);
+        out.cableTargetL = out.gripL.clone().add(V(0,.06,0));
+        break;
+      }
       if (/rope|v-bar/i.test(exName)) {
         const gap=/rope/i.test(exName) ? .065+.14*p : .105;
         out.gripL.x=gap; out.gripR.x=-gap;
-        out.weightType='handles';
-        out.cableAnchor=V(0,1.98,.34);
+        out.weightType=/rope/i.test(exName) ? 'rope' : 'handles';
+        out.cableAnchor=V(0,1.98,.18);
         out.cableTargetL=V(0,gy+.14,gz);
         out.fork=true;
         break;
       }
-      out.cableAnchor = V(0, 1.98, 0.34);
+      out.cableAnchor = V(0, 1.98, .18);
       out.cableTargetL = V(0, gy, gz);
       out.weightType = 'cable_bar';
       break;
@@ -2047,13 +2142,13 @@ function resolveGripSpec(pattern, exName, equip) {
   if (/underhand|supinated|chin.?up|yates|reverse-grip.*bench|reverse-grip.*lat|reverse-grip.*push/.test(n)) {
     return { mode: 'underhand', id: 'Underhand (Supinated)', en: 'Underhand (Supinated)' };
   }
-  if (['rope_overhead','cable_lateral'].includes(pattern) || /hammer|neutral|v-bar|rope|cross-body|zottman|hex press|squeeze press|meadow/.test(n) || eq === 'trap bar') {
+  if (['close_db_bench','ab_coaster','single_arm_pulldown','single_machine_pulldown','iliac_pulldown','single_tricep_pushdown','rope_overhead','cable_lateral'].includes(pattern) || /hammer|neutral|v-bar|rope|cross-body|zottman|hex press|squeeze press|meadow/.test(n) || eq === 'trap bar') {
     return { mode: 'neutral', id: 'Neutral (Hammer Grip)', en: 'Neutral (Hammer)' };
   }
   if (/reverse curl|reverse wrist|overhand/.test(n)) {
     return { mode: 'overhand', id: 'Overhand (Pronated)', en: 'Overhand (Pronated)' };
   }
-  if (['alternate_curl', 'curl_bb', 'curl_db', 'curl_cable', 'incline_curl', 'preacher_curl', 'conc_curl', 'wrist_curl'].includes(pattern)) {
+  if (['alternate_curl', 'curl_bb', 'curl_db', 'seated_curl', 'curl_cable', 'incline_curl', 'preacher_curl', 'conc_curl', 'wrist_curl'].includes(pattern)) {
     return { mode: 'underhand', id: 'Underhand (Supinated)', en: 'Underhand (Supinated)' };
   }
   if (['fly_db', 'incline_fly_db', 'cable_fly', 'low_cable_fly', 'pec_deck', 'dip', 'lateral_raise', 'rear_delt', 'row_db', 'row_incline', 'seated_row', 'tricep_kickback', 'farmer_walk', 'side_bend', 'lunge', 'bulgarian_split', 'leg_ext', 'seated_leg_curl', 'hip_adduction', 'hip_abduction', 'boxing'].includes(pattern)) {
@@ -2146,6 +2241,7 @@ class IronLog3DStage {
   }
 
   viewRadius() {
+    if (overheadCablePulls.has(this.pattern)) return 3.85;
     if (['rope_overhead','bar_overhead','press_situp','jump_rope','jumping_jack','burpee','clean_press','ohp_bb','pullup','hanging_leg_raise','dead_hang','box_jump'].includes(this.pattern)) return 3.95;
     if (['crunch','reverse_crunch','dead_bug','bicycle_crunch','glute_bridge','lying_leg_raise','mountain_climber','plank','pushup'].includes(this.pattern)) return 2.85;
     return 3.35;
@@ -2201,7 +2297,7 @@ class IronLog3DStage {
 
     this.camera = new THREE.PerspectiveCamera(38, w / h, 0.1, 40);
     // Show the cable behind the hands and keep the bench out of the sightline.
-    const profile = ['curl_cable','rope_overhead','bar_overhead','decline_crunch','machine_thrust','machine_crunch'];
+    const profile = ['ab_coaster','machine_pulldown','single_arm_pulldown','iliac_pulldown','kneeling_pulldown','curl_cable','rope_overhead','bar_overhead','decline_crunch','machine_thrust','machine_crunch'];
     this.camera.position.copy(profile.includes(this.pattern)
       ? new THREE.Vector3(2.65,1.43,.43) : getCameraCoords('iso'));
 
@@ -2554,6 +2650,13 @@ class IronLog3DStage {
     const sBase = box(0.42, 0.05, 0.54, matEquip); sBase.position.set(0, 0.025, 0.0);
     seat.add(sp, sb, sl, sBase);
     this.benchGroups.seated = seat;
+    const pulldownSeat = new THREE.Group();
+    const pad = box(.38,.07,.43,matPad);
+    pad.position.set(0,.44,.015);
+    const pedestal = box(.075,.43,.065,matEquip);
+    pedestal.position.set(0,.215,0);
+    pulldownSeat.add(pad,pedestal);
+    this.benchGroups.pulldown_seat = pulldownSeat;
 
     // 5. Preacher bench
     const preach = new THREE.Group();
@@ -2616,7 +2719,7 @@ class IronLog3DStage {
       part.rotation.z = Math.PI/2;
       return part;
     };
-    if (pattern==='pulldown' || pattern==='machine_pulldown') {
+    if (overheadCablePulls.has(pattern) && !['kneeling_pulldown','iliac_pulldown','band_pulldown'].includes(pattern)) {
       crossbar(0,.645,.285,.48,.06,matPad);
       fixed(box(.04,.64,.04),0,.32,.285);
       fixed(box(.09,.05,.85),0,.025,-.07);
@@ -2637,10 +2740,23 @@ class IronLog3DStage {
         return y=>{sleeve.position.y=y;collar.position.y=y+.085;};
       });
       this.machineUpdate = (l,r)=>sliders.forEach(move=>move((l.y+r.y)/2));
-    } else if (pattern==='pulldown') {
-      if (/v-bar/i.test(this.exMeta.name)) {
+    } else if (pattern==='band_pulldown') {
+      fixed(box(.22,.05,.85),0,.025,-.34);
+      fixed(box(.065,2.04,.075),0,1.02,-.59);
+      fixed(box(.07,.065,.85),0,2.02,-.21);
+      crossbar(0,1.98,.18,.14,.024);
+      const band = new THREE.MeshStandardMaterial({color:0x2c9d78,roughness:.72});
+      const strands=[-1,1].map(()=>fixed(cyl(.01,.01,1,band),0,0,0));
+      this.machineUpdate = (l,r,kl,kr,al,ar,hip,pose) => {
+        placeSegment(strands[0],pose.cableAnchor,r,1);
+        placeSegment(strands[1],pose.cableAnchor,l,1);
+      };
+    } else if (overheadCablePulls.has(pattern) || pattern==='seated_row') {
+      if (/v[- ]bar/i.test(this.exMeta.name)) {
+        const lowRow = pattern==='seated_row';
         const vGrip = new THREE.Group();
         this.scene.add(vGrip);
+        const attachment = lowRow ? new THREE.Vector3(0,0,.125) : new THREE.Vector3(0,.10,0);
         for (const sign of [-1,1]) {
           const handle = cyl(.017,.017,.14,matPad);
           handle.rotation.x = Math.PI/2;
@@ -2648,17 +2764,58 @@ class IronLog3DStage {
           vGrip.add(handle);
           for (const end of [-1,1]) {
             const brace = cyl(.011,.011,1,matBar);
-            placeSegment(brace,new THREE.Vector3(sign*.092,0,end*.063),new THREE.Vector3(0,.10,0),1);
+            placeSegment(brace,new THREE.Vector3(sign*.092,0,end*.063),attachment,1);
             vGrip.add(brace);
           }
         }
         this.machineUpdate=(l,r)=>vGrip.position.lerpVectors(l,r,.5);
+        if (lowRow) {
+          for (const sign of [-1,1]) {
+            const plate = fixed(box(.17,.038,.22,matEquip),sign*.145,.125,.59);
+            plate.rotation.x = .5;
+            fixed(box(.05,.18,.065,matEquip),sign*.145,.09,.62);
+          }
+        }
       }
-    } else if (pattern==='machine_ohp' || pattern==='machine_pulldown') {
+    } else if (pattern==='ab_coaster') {
+      fixed(box(.46,.055,.1),0,.028,.54);
+      fixed(box(.45,.055,.10),0,.028,-.61);
+      fixed(box(.08,.98,.09),0,.49,.58);
+      for (const x of [-.205,.205]) {
+        // Two curved tubes support the carriage wheels throughout the rep.
+        const points = Array.from({length:20},(_,i)=>{
+          const z = -.61 + i * 1.18 / 19;
+          return new THREE.Vector3(x,coasterTrackHeight(z)-.05,z);
+        });
+        const rail = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points),24,.017,8,false),matBar);
+        rail.castShadow = true;
+        this.scene.add(rail);
+        fixed(box(.17,.075,.34,matPad),x*.53,.935,.34);
+        const peg = fixed(cyl(.018,.018,.18,matPad),x,1.11,.50);
+        peg.rotation.x = Math.PI/2;
+        fixed(box(.035,.22,.05),x,.99,.58);
+      }
+      fixed(box(.51,.07,.12),0,.88,.44);
+      const sled = new THREE.Group();
+      sled.add(box(.43,.082,.24,matPad));
+      const carriage = box(.49,.047,.15,matEquip);
+      carriage.position.y = -.06;
+      sled.add(carriage);
+      for (const sign of [-1,1]) {
+        const wheel = cyl(.044,.044,.04,matRim);
+        wheel.rotation.z = Math.PI/2;
+        wheel.position.set(sign*.205,-.085,0);
+        sled.add(wheel);
+      }
+      this.scene.add(sled);
+      this.machineUpdate = (l,r,kl,kr,al,ar,hip,pose) => {
+        sled.position.copy(pose.sled);
+        sled.rotation.x = -Math.atan(1.14*(pose.sled.z+.40));
+      };
+    } else if (pattern==='machine_ohp') {
       fixed(box(.72,.055,.18),0,.028,-.46);
       fixed(box(.11,1.28,.12),0,.64,-.46);
       crossbar(0,1.26,-.46,1.02,.032);
-      const pull = pattern==='machine_pulldown';
       const arms = [-1,1].map(sign=>{
         const x = sign*.46;
         const pivot = new THREE.Vector3(x,1.26,-.46);
@@ -2668,22 +2825,17 @@ class IronLog3DStage {
         const plate = crossbar(sign*.535,0,0,.08,.131,matPlate);
         const hub = crossbar(sign*.582,0,0,.025,.045,matRim);
         const end = new THREE.Vector3();
-        const rear = pull && fixed(box(.055,1,.06),0,0,0);
         const axle = crossbar(sign*.52,0,0,.14,.022);
-        return (grip,load)=>{
+        return grip=>{
           end.copy(grip).setX(x);
           placeSegment(beam,pivot,end,1);
           handle.position.set(sign*.37,end.y,end.z);
-          if (pull) {
-            end.copy(load).setX(x);
-            placeSegment(rear,pivot,end,1);
-            plate.position.copy(end).setX(sign*.535);
-          } else plate.position.lerpVectors(pivot,end,.45).setX(sign*.535);
+          plate.position.lerpVectors(pivot,end,.45).setX(sign*.535);
           axle.position.copy(plate.position).setX(sign*.52);
           hub.position.copy(plate.position).setX(sign*.582);
         };
       });
-      this.machineUpdate = (l,r,kl,kr,al,ar,hip,pose)=>{arms[0](r,pose.load);arms[1](l,pose.load);};
+      this.machineUpdate = (l,r)=>{arms[0](r);arms[1](l);};
     } else if (pattern==='machine_calf') {
       fixed(box(.65,.06,.7),0,.03,-.18);
       fixed(box(.6,.06,.08),0,1.82,-.25);
@@ -2742,7 +2894,8 @@ class IronLog3DStage {
         anklePad.position.lerpVectors(al,ar,.5); anklePad.position.y+=.085;
         arms[0](r);arms[1](l);
       };
-    } else if (pattern==='rope_overhead') {
+    } else if (pattern==='rope_overhead' || pattern==='rope_straight_arm_pd' ||
+               (pattern==='tricep_pushdown' && /rope/i.test(this.exMeta.name))) {
       const strands = [-1,1].map(()=>{
         const rope = fixed(cyl(.014,.014,1,matCable),0,0,0);
         const cap = fixed(cyl(.024,.024,.036,matRim),0,0,0);
@@ -2856,7 +3009,7 @@ class IronLog3DStage {
     const cBase = box(0.56, 0.05, 0.88, matEquip); cBase.position.set(0, 0.025, 0.36);
     this.cHighStack = stack(0.34, 0.34, 0.15, true); this.cHighStack.position.set(0, 0.80, 0.62);
     const cFixed = stack(0.34, 0.52, 0.15); cFixed.position.set(0, 0.28, 0.62);
-    if (pattern==='pulldown') {
+    if (overheadCablePulls.has(pattern)) {
       // Route the cable over the seat so the weight stack clears the front view.
       for (const part of [cPostL,cPostR,this.cHighStack,cFixed]) part.position.z=-.65;
       cTop.position.z=-.235;
@@ -3280,7 +3433,7 @@ class IronLog3DStage {
       const normal = new THREE.Vector3();
       const along = fDir.clone();
       if (gripMode === 'neutral') {
-        if (this.pattern==='pulldown') {
+        if (pose.weightType==='v_bar') {
           // A V-bar's two handles keep a fixed spacing and rotate together.
           along.set(0,1,0);
         }
@@ -3411,7 +3564,9 @@ class IronLog3DStage {
           : pose.frame === 'cable_high'
             ? new THREE.Vector3(0, 1.98, 0.18)
             : new THREE.Vector3(0, 0.26, 0.66));
-      const attachment = ['lat_bar','cable_bar'].includes(pose.weightType) ? barMid : pose.cableTargetL;
+      const attachment = ['lat_bar','cable_bar'].includes(pose.weightType) ? barMid
+        : pose.weightType==='v_bar' ? pose.cableTargetL.clone().sub(pose.gripL.clone().lerp(pose.gripR,.5)).add(barMid)
+        : pose.cableTargetL;
       placeSegment(this.cableMeshL, anchorL, attachment, 1);
     }
     this.cableMeshR.visible = Boolean(pose.cableTargetR);
@@ -3455,12 +3610,33 @@ class IronLog3DStage {
       paths.push(`<path d="M${x} ${y}L${u} ${v}" stroke="${color}" stroke-width="${r}"/>`);
     };
     const bar='#cb441c';
+    if (pose.sled) {
+      for (let z=-.57;z<.50;z+=.05) add(new V(0,coasterTrackHeight(z)-.05,z),new V(0,coasterTrackHeight(z+.05)-.05,z+.05),.033,'#536482');
+      add(new V(0,.05,.58),new V(0,.99,.58),.061,'#536482');
+      add(new V(0,.91,.18),new V(0,.91,.50),.09,'#536482');
+      add(pose.sled.clone().add(new V(0,0,-.10)),pose.sled.clone().add(new V(0,0,.10)),.075,'#536482');
+    }
     if(pose.bench==='flat') add(new V(0,.42,-.58),new V(0,.42,.58),.07,'#536482');
     if(pose.bench==='incline') add(new V(0,.77,-.48),new V(0,.36,.11),.075,'#536482');
     if(pose.bench==='decline') add(new V(0,.27,-.51),new V(0,.57,.41),.075,'#536482');
     if(pose.bench==='seated') add(new V(0,.40,-.20),new V(0,.40,.24),.08,'#536482');
     if(pose.frame==='smith') for(const x of [-.47,.47]) add(new V(x,0,pose.barPos.z),new V(x,1.86,pose.barPos.z),.035,'#536482');
-    if(pose.weightType==='cable_bar') add(pose.gripL,pose.gripR,.035,bar);
+    if (pose.bench==='pulldown_seat') {
+      add(new V(0,.44,-.2),new V(0,.44,.23),.07,'#536482');
+      add(new V(-.24,.645,.285),new V(.24,.645,.285),.105,'#536482');
+    }
+    if (overheadCablePulls.has(pattern) && pattern!=='band_pulldown') {
+      add(new V(0,.03,-.65),new V(0,2.02,-.65),.072,'#536482');
+      add(new V(0,2.02,-.65),new V(0,2.02,.18),.06,'#536482');
+      add(new V(0,.20,-.65),new V(0,.70+(pose.stackLift||0),-.65),.13,'#536482');
+    }
+    if (pose.weightType==='band') {
+      add(new V(0,.025,-.59),new V(0,2.02,-.59),.056,'#536482');
+      add(new V(0,2.02,-.59),pose.cableAnchor,.058,'#536482');
+      add(pose.cableAnchor,pose.gripL,.025,'#2c9d78');
+      add(pose.cableAnchor,pose.gripR,.025,'#2c9d78');
+    }
+    if(['cable_bar','lat_bar'].includes(pose.weightType)) add(pose.gripL,pose.gripR,.035,bar);
     if(pose.bench==='jump_box') add(new V(0,.18,.30),new V(0,.18,.48),.36,'#536482');
     if(pose.bench==='wall') add(new V(0,0,-.16),new V(0,1.5,-.16),.03,'#536482');
     if(pose.cableAnchor && pose.cableTargetL) add(pose.cableAnchor,pose.cableTargetL,.013,bar);
@@ -3483,7 +3659,7 @@ class IronLog3DStage {
         add(joint,end,arm?.053:.07,color);
         add(joint,joint,.048,'#b97450');
         if(arm && (pose.fork || pose.weightType==='v_bar')) add(end,pose.cableTargetL,.018,bar);
-        if(arm && (pattern==='machine_pulldown'||pattern==='machine_ohp')) add(new V(.46*sign,1.26,-.46),end,.045,bar);
+        if(arm && pattern==='machine_ohp') add(new V(.46*sign,1.26,-.46),end,.045,bar);
         if(arm && (pose.weightType==='dumbbells'||(pose.weightType==='dumbbell_single'&&sign<0)))add(end,end,.13,bar);
       }
     }

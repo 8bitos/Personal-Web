@@ -314,6 +314,9 @@ const GymTraining = (() => {
     if (muscle === 'Triceps' && /\bpushdown\b/.test(name)) return 'pushdown';
     if (muscle === 'Triceps' && /\boverhead\b.*\bextension\b/.test(name)) return 'overhead-extension';
     if (muscle === 'Lats' && /\b(pulldown|pull[- ]?up|chin[- ]?up)\b/.test(name)) return 'vertical-pull';
+    const isBackRow = ['Lats', 'Upper Back', 'Lower Back', 'Traps', 'Back'].includes(muscle)
+      && /\brow(?:s)?\b/.test(name) && !/upright|rear[- ]delt|high[- ]row/i.test(name);
+    if (isBackRow) return 'horizontal-row';
     return 'exercise:' + exercise.id;
   }
 
@@ -330,14 +333,15 @@ const GymTraining = (() => {
       fixed: Boolean(entry.supersetGroup) || lockedPositions.has(index) || !byId.has(entry.exerciseId)
     }));
     const occupiedPatterns = new Set(rows.filter(row => row.exercise).map(row => exercisePattern(row.exercise)));
-    const keptPatterns = new Set(rows.filter(row => row.fixed && row.exercise).map(row => exercisePattern(row.exercise)));
+    const keptPatterns = new Map(rows.filter(row => row.fixed && row.exercise).map(row => [exercisePattern(row.exercise), row.exercise.id]));
     for (const row of rows) {
       if (!row.exercise) continue;
       const { exercise } = row;
       const pattern = exercisePattern(exercise);
       const unavailableHere = blocked.has(exercise.id);
       const overlap = keptPatterns.has(pattern);
-      keptPatterns.add(pattern);
+      if (overlap) row.overlapId = keptPatterns.get(pattern);
+      else keptPatterns.set(pattern, exercise.id);
       if (row.fixed || (!overlap && !unavailableHere)) continue;
 
       const role = exerciseRole(exercise);
@@ -362,7 +366,7 @@ const GymTraining = (() => {
       row.issue = unavailableHere ? 'unavailable' : 'overlap';
       if (row.replacement) {
         selected.add(row.replacement.id);
-        keptPatterns.add(exercisePattern(row.replacement));
+        keptPatterns.set(exercisePattern(row.replacement), row.replacement.id);
       }
     }
 
@@ -379,6 +383,7 @@ const GymTraining = (() => {
       index: row.index,
       reason: row.fixed ? 'fixed' : ['priorityCompound', 'compound', 'priorityIsolation', 'isolation', 'other', 'conditioning'][rank(row)],
       issue: row.issue,
+      overlapId: row.overlapId,
       replacementId: row.replacement?.id
     }));
   }

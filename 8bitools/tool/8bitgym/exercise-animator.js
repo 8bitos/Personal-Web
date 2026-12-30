@@ -7,7 +7,6 @@ window.IRONLOG_ANIMATOR = (() => {
   // describes the illustration, not a biomechanical or clinical certification.
   const reviewedPatterns = {
     "ex-smith-incline": "smith_incline",
-    "ex-mach-lat-pulldown": "machine_pulldown",
     "ex-cable-rev-curl": "curl_cable",
     "ex-overhead-cable-ext": "rope_overhead",
     "ex-smith-squat": "smith_squat",
@@ -58,7 +57,6 @@ window.IRONLOG_ANIMATOR = (() => {
     "ex-one-arm-db-row": "row_db",
     "ex-two-arm-db-row": "row_db",
     "ex-chest-supported-row": "row_incline",
-    "ex-seated-cable-row": "seated_row",
     "ex-wide-cable-row": "seated_row",
     "ex-face-pull": "face_pull",
     "ex-inverted-row": "inverted_row",
@@ -91,7 +89,6 @@ window.IRONLOG_ANIMATOR = (() => {
     "ex-hammer-curl": "curl_db",
     "ex-conc-curl": "conc_curl",
     "ex-cable-curl": "curl_cable",
-    "ex-tricep-push": "tricep_pushdown",
     "ex-tricep-bar-push": "tricep_pushdown",
     "ex-tricep-vbar-push": "tricep_pushdown",
     "ex-rev-tricep-push": "tricep_pushdown",
@@ -169,6 +166,10 @@ window.IRONLOG_ANIMATOR = (() => {
     "ex-shadow-boxing": "boxing"
   };
   function getPattern(ex) {
+    // Legacy custom entries can specify Barbell even though their name specifies dumbbells.
+    if (ex?.muscle === 'Chest' && /^close[- ]grip dumbbell chest press$/i.test(ex.name?.trim())) return 'close_db_bench';
+    // This machine also exists as a custom exercise in older imports.
+    if (ex?.equipment === 'Machine' && /^(ab\s*coaster)(\s*\(machine\))?$/i.test(ex.name?.trim())) return 'ab_coaster';
     // Library entries, including an older import now catalogued as ex-db-shoulder-press.
     if (ex?.id === 'fdb-Seated_Dumbbell_Press') return 'ohp_seated';
     if (ex?.id === 'fdb-Press_Sit-Up') return 'press_situp';

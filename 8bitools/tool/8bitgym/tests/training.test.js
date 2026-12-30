@@ -262,3 +262,19 @@ test('routine optimizer suggests unused gym-friendly alternatives for similar or
   assert.equal(locked[1].replacementId,undefined);
   assert.equal(locked[0].replacementId,'incline');
 });
+
+test('optimizer identifies similar horizontal rows across equipment without changing the draft', () => {
+  const catalog = [
+    { id:'barbell-row', name:'Barbell Bent-Over Row', muscle:'Upper Back', type:'weight_reps', equipment:'Barbell' },
+    { id:'cable-row', name:'Seated Cable Row (V-Bar)', muscle:'Upper Back', type:'weight_reps', equipment:'Cable' },
+    { id:'pulldown', name:'Lat Pulldown', muscle:'Lats', type:'weight_reps', equipment:'Cable' },
+    { id:'upright', name:'Cable Upright Row', muscle:'Traps', type:'weight_reps', equipment:'Cable' }
+  ];
+  const entries = catalog.map(ex => ({ exerciseId:ex.id, targetSets:3 }));
+  const result = tr.optimizeRoutine(entries,catalog);
+  assert.equal(result[1].issue,'overlap');
+  assert.equal(result[1].overlapId,'barbell-row');
+  assert.equal(result[2].issue,undefined);
+  assert.equal(result[3].issue,undefined);
+  assert.deepEqual(entries.map(ex => ex.exerciseId),catalog.map(ex => ex.id));
+});

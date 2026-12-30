@@ -10,8 +10,8 @@ import {
 import {
   getFirestore,
   doc,
-  getDoc,
-  setDoc
+  getDocFromServer,
+  runTransaction
 } from 'https://www.gstatic.com/firebasejs/11.1.0/firebase-firestore.js';
 
 const cfg = window.EIGHTBIT_FIREBASE_CONFIG || {};
@@ -61,13 +61,25 @@ window.EIGHTBIT_CLOUD = {
     if (!configured || !auth) return;
     await signOut(auth);
   },
-  saveBackup: async (payload) => {
-    if (!configured || !db || !currentUser) throw new Error('NOT_SIGNED_IN');
-    await setDoc(doc(db, 'users', currentUser.uid), payload);
+  saveBackup: async (payload, expected, uid) => {
+    if (!configured || !db || currentUser?.uid !== uid) throw new Error('NOT_SIGNED_IN');
+    const ref = doc(db, 'users', uid);
+    return runTransaction(db, async transaction => {
+      const snap = await transaction.get(ref);
+      if (currentUser?.uid !== uid) throw new Error('NOT_SIGNED_IN');
+      const remote = snap.exists() ? snap.data() : null;
+      const current = remote ? String(remote.updatedAt ?? '') : null;
+      // Firestore retries if another device writes after the read.
+      if (current !== expected) return { conflict: true, remote };
+      const lastTimestamp = Date.parse(current);
+      const updatedAt = new Date(Math.max(Date.now(), Number.isFinite(lastTimestamp) ? lastTimestamp + 1 : 0)).toISOString();
+      transaction.set(ref, { ...payload, updatedAt });
+      return { updatedAt };
+    });
   },
   loadBackup: async () => {
     if (!configured || !db || !currentUser) throw new Error('NOT_SIGNED_IN');
-    const snap = await getDoc(doc(db, 'users', currentUser.uid));
+    const snap = await getDocFromServer(doc(db, 'users', currentUser.uid));
     return snap.exists() ? snap.data() : null;
   }
 };

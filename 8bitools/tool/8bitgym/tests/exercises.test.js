@@ -49,7 +49,7 @@ test('motion is fixed by id, never inferred from text',()=>{
 
 test('all configured poses and projected diagrams have finite coordinates',()=>{
   const animated=all.filter(getPattern);
-  assert.equal(animated.length,160);
+  assert.equal(animated.length,172);
   for(const ex of animated){
     for(let i=0;i<=40;i++){
       const p=i/40;
@@ -107,7 +107,9 @@ test('every 3D demo builds and updates the athlete, equipment and muscle colors'
     });
     return values;
   }
-  for(const ex of all.filter(getPattern)){
+  const localAbCoaster={id:'local-coaster',name:'Ab Coaster',equipment:'Machine',muscle:'Abdominals',secondary:[]};
+  const localClosePress={id:'local-close-press',name:'Close Grip Dumbbell Chest Press',equipment:'Barbell',muscle:'Chest',secondary:[]};
+  for(const ex of [...all.filter(getPattern),localAbCoaster,localClosePress]){
     try {
       demo.mount(container,ex);
       demo.setPhase(.25);
@@ -200,15 +202,50 @@ test('guided bars, machine pivots and cable attachments stay aligned throughout 
       }
     }
   }
-  for(const id of ['mach-lat-pulldown','mach-shoulder-press']){
-    const dy=at(id,1).gripL.y-at(id,0).gripL.y;
-    assert.ok(id==='mach-lat-pulldown'?dy<-.35:dy>.35);
-    for(let i=0;i<=40;i++){
-      const pose=at(id,i/40);
-      assert.equal(pose.weightType,'machine_handles');
-      assert.ok(Math.abs(Math.hypot(pose.gripL.y-1.26,pose.gripL.z+.46)-(id==='mach-lat-pulldown' ? .645 : .61))<1e-6);
-    }
+  assert.ok(at('mach-shoulder-press',1).gripL.y-at('mach-shoulder-press',0).gripL.y>.35);
+  for(let i=0;i<=40;i++){
+    const press=at('mach-shoulder-press',i/40);
+    assert.equal(press.weightType,'machine_handles');
+    assert.ok(Math.abs(Math.hypot(press.gripL.y-1.26,press.gripL.z+.46)-.61)<1e-6);
   }
+  for (const id of ['mach-lat-pulldown','lat-pulldown','single-arm-pulldown','iliac-lat-pulldown','kneeling-pulldown']) {
+    const start=at(id,0), end=at(id,1);
+    assert.ok(end.gripL.y<start.gripL.y-.35,id);
+    assert.equal(start.frame,'cable_high',id);
+    assert.equal(start.cableAnchor.y,1.98,id);
+    assert.ok(Math.abs(start.stackLift)<1e-8,id);
+    assert.ok(end.stackLift>.35,id);
+    const single=id==='single-arm-pulldown'||id==='iliac-lat-pulldown';
+    assert.equal(start.weightType,single?'handle_left':'lat_bar',id);
+    if(single) assert.equal(start.gripR.distanceTo(end.gripR),0,id);
+    const kneeling=id==='iliac-lat-pulldown'||id==='kneeling-pulldown';
+    assert.equal(start.bench,kneeling?null:'pulldown_seat',id);
+  }
+  const coaster={name:'Ab Coaster', equipment:'Machine'};
+  assert.equal(getPattern(coaster),'ab_coaster');
+  const lower=computePose('ab_coaster',0), upper=computePose('ab_coaster',1);
+  assert.ok(upper.sled.y>lower.sled.y+.15);
+  assert.ok(upper.sled.z>lower.sled.z+.5);
+  assert.equal(upper.gripL.distanceTo(lower.gripL),0);
+  assert.doesNotMatch(diagram(coaster,.5),/NaN|undefined/);
+  assert.equal(at('band-lat-pulldown',.5).weightType,'band');
+  assert.equal(at('band-lat-pulldown',.5).frame,null);
+  assert.equal(at('single-mach-pulldown',.5).weightType,'handle_left');
+  assert.equal(at('cable-shrug',.5).weightType,'cable_bar');
+  assert.equal(at('seated-db-curl',.5).bench,'seated');
+  const vRow=at('seated-cable-row',.5);
+  assert.equal(vRow.weightType,'v_bar');
+  assert.equal(vRow.cableAnchor.y,.26);
+  assert.equal(vRow.gripL.x,.092);
+  assert.ok(Math.abs(vRow.cableTargetL.z-vRow.gripL.z-.125)<1e-8);
+  const imported={name:'Close Grip Dumbbell Chest Press',equipment:'Barbell',muscle:'Chest'};
+  assert.equal(getPattern(imported),'close_db_bench');
+  const close=computePose(getPattern(imported),.5,imported.equipment,imported.name);
+  assert.equal(close.bench,'flat');
+  assert.equal(close.weightType,'dumbbells');
+  assert.ok(close.gripL.distanceTo(close.gripR)<.20);
+  assert.equal(at('rope-straight-pulldown',.5).weightType,'rope');
+  assert.equal(at('tricep-push',.5).weightType,'rope');
   for(const id of ['overhead-cable-ext','cable-oh-bar-ext','cable-rev-curl']){
     const start=at(id,0);
     for(let i=0;i<=40;i++){

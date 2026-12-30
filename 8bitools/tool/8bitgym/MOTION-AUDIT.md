@@ -1,6 +1,8 @@
 # Cakupan demonstrasi 8Bit Gym
 
-Tinjauan visual mencakup cuplikan pose. Akurasi teknik belum divalidasi pelatih. Kolom teks menunjukkan bahasa yang tersedia untuk petunjuk singkat atau langkah latihan.
+Tinjauan visual mencakup cuplikan pose. Akurasi teknik belum divalidasi pelatih. Kolom teks menunjukkan bahasa yang tersedia untuk petunjuk singkat atau langkah latihan. Kolom 3D mencatat status model.
+
+Dari 1135 gerakan katalog, 157 ditinjau visual, 15 memiliki pratinjau, dan 963 belum memiliki animasi. Ab Coaster dan Close Grip Dumbbell Chest Press didukung juga untuk entri kustom yang sesuai.
 
 | Latihan | ID | 3D | Pola | Teks |
 |---|---|---|---|---|
@@ -74,7 +76,7 @@ Tinjauan visual mencakup cuplikan pose. Akurasi teknik belum divalidasi pelatih.
 | Barbell Curls Lying Against An Incline | fdb-Barbell_Curls_Lying_Against_An_Incline | Belum ada | — | EN |
 | Barbell Drag Curl | ex-drag-curl | Belum ada | — | EN |
 | Barbell Floor Press | ex-bb-floor-press | Ditinjau visual | floor_press | ID, EN |
-| Barbell Front Raise | ex-bb-front-raise | Belum ada | — | ID, EN |
+| Barbell Front Raise | ex-bb-front-raise | Pratinjau 3D | front_raise | ID, EN |
 | Barbell Front Squat | ex-front-squat | Ditinjau visual | squat_front | ID, EN |
 | Barbell Full Squat | fdb-Barbell_Full_Squat | Belum ada | — | EN |
 | Barbell Glute Bridge | ex-bb-glute-bridge | Ditinjau visual | glute_bridge | ID, EN |
@@ -199,7 +201,7 @@ Tinjauan visual mencakup cuplikan pose. Akurasi teknik belum divalidasi pelatih.
 | Cable Russian Twists | fdb-Cable_Russian_Twists | Belum ada | — | EN |
 | Cable Seated Crunch | fdb-Cable_Seated_Crunch | Belum ada | — | EN |
 | Cable Seated Lateral Raise | fdb-Cable_Seated_Lateral_Raise | Belum ada | — | EN |
-| Cable Shrug | ex-cable-shrug | Belum ada | — | ID, EN |
+| Cable Shrug | ex-cable-shrug | Pratinjau 3D | shrug | ID, EN |
 | Cable Standing Hip Abduction | ex-cable-hip-abduction | Belum ada | — | ID, EN |
 | Cable Standing Hip Adduction | ex-cable-hip-adduction | Belum ada | — | EN |
 | Cable Tricep Kickback | ex-cable-tricep-kickback | Belum ada | — | ID, EN |
@@ -457,7 +459,7 @@ Tinjauan visual mencakup cuplikan pose. Akurasi teknik belum divalidasi pelatih.
 | Hug Knees To Chest | fdb-Hug_Knees_To_Chest | Belum ada | — | EN |
 | Hurdle Hops | fdb-Hurdle_Hops | Belum ada | — | EN |
 | Hyperextensions With No Hyperextension Bench | fdb-Hyperextensions_With_No_Hyperextension_Bench | Belum ada | — | EN |
-| Iliac Single-Arm Cable Lat Pulldown | ex-iliac-lat-pulldown | Belum ada | — | ID, EN |
+| Iliac Single-Arm Cable Lat Pulldown | ex-iliac-lat-pulldown | Pratinjau 3D | iliac_pulldown | ID, EN |
 | Iliotibial Tract-SMR | fdb-Iliotibial_Tract-SMR | Belum ada | — | EN |
 | Inchworm | fdb-Inchworm | Belum ada | — | EN |
 | Inchworm Walkout | ex-inchworm | Belum ada | — | ID, EN |
@@ -474,7 +476,7 @@ Tinjauan visual mencakup cuplikan pose. Akurasi teknik belum divalidasi pelatih.
 | Incline Dumbbell Flyes - With A Twist | fdb-Incline_Dumbbell_Flyes_-_With_A_Twist | Belum ada | — | EN |
 | Incline Dumbbell Hammer Curl | ex-incline-hammer-curl | Ditinjau visual | incline_curl | ID, EN |
 | Incline Dumbbell Press | ex-incline-db | Ditinjau visual | incline_db | ID, EN |
-| Incline Dumbbell Shrug | ex-incline-db-shrug | Belum ada | — | ID, EN |
+| Incline Dumbbell Shrug | ex-incline-db-shrug | Pratinjau 3D | incline_shrug | ID, EN |
 | Incline Dumbbell Squeeze Press (Hex Press) | ex-incline-hex-press | Belum ada | — | ID, EN |
 | Incline EZ-Bar Tricep Extension (Skullcrusher) | ex-incline-skullcrusher | Belum ada | — | ID, EN |
 | Incline Inner Biceps Curl | fdb-Incline_Inner_Biceps_Curl | Belum ada | — | EN |
@@ -554,7 +556,7 @@ Tinjauan visual mencakup cuplikan pose. Akurasi teknik belum divalidasi pelatih.
 | Kneeling Arm Drill | fdb-Kneeling_Arm_Drill | Belum ada | — | EN |
 | Kneeling Cable Crunch | ex-cable-crunch | Ditinjau visual | cable_crunch | EN |
 | Kneeling Cable Crunch With Alternating Oblique Twists | fdb-Kneeling_Cable_Crunch_With_Alternating_Oblique_Twists | Belum ada | — | EN |
-| Kneeling Cable Lat Pulldown | ex-kneeling-pulldown | Belum ada | — | ID, EN |
+| Kneeling Cable Lat Pulldown | ex-kneeling-pulldown | Pratinjau 3D | kneeling_pulldown | ID, EN |
 | Kneeling Cable Triceps Extension | fdb-Kneeling_Cable_Triceps_Extension | Belum ada | — | EN |
 | Kneeling Forearm Stretch | fdb-Kneeling_Forearm_Stretch | Belum ada | — | EN |
 | Kneeling High Pulley Row | fdb-Kneeling_High_Pulley_Row | Belum ada | — | EN |
@@ -573,7 +575,7 @@ Tinjauan visual mencakup cuplikan pose. Akurasi teknik belum divalidasi pelatih.
 | Landmine Viking Press | ex-viking-press | Belum ada | — | ID, EN |
 | Larsen Press (Feet-Up Barbell Bench) | ex-larsen-press | Belum ada | — | ID, EN |
 | Lat Pulldown (Wide Grip) | ex-lat-pulldown | Ditinjau visual | pulldown | ID, EN |
-| Lat Pulldown Machine | ex-mach-lat-pulldown | Ditinjau visual | machine_pulldown | ID, EN |
+| Lat Pulldown Machine | ex-mach-lat-pulldown | Pratinjau 3D | machine_pulldown | ID, EN |
 | Lat Pullover Machine | ex-pullover-mach | Belum ada | — | ID, EN |
 | Lateral Bound | fdb-Lateral_Bound | Belum ada | — | EN |
 | Lateral Box Jump | fdb-Lateral_Box_Jump | Belum ada | — | EN |
@@ -757,7 +759,7 @@ Tinjauan visual mencakup cuplikan pose. Akurasi teknik belum divalidasi pelatih.
 | Resistance Band Chest Press | ex-band-chest-press | Belum ada | — | ID, EN |
 | Resistance Band Face Pull | ex-band-face-pull | Belum ada | — | ID, EN |
 | Resistance Band Glute Bridge | ex-band-glute-bridge | Belum ada | — | ID, EN |
-| Resistance Band Lat Pulldown | ex-band-lat-pulldown | Belum ada | — | ID, EN |
+| Resistance Band Lat Pulldown | ex-band-lat-pulldown | Pratinjau 3D | band_pulldown | ID, EN |
 | Resistance Band Lateral Raise | ex-band-lat-raise | Belum ada | — | ID, EN |
 | Resistance Band Overhead Press | ex-band-ohp | Belum ada | — | ID, EN |
 | Resistance Band Overhead Tricep Extension | ex-band-oh-tricep-ext | Belum ada | — | ID, EN |
@@ -798,7 +800,7 @@ Tinjauan visual mencakup cuplikan pose. Akurasi teknik belum divalidasi pelatih.
 | Romanian Deadlift from Deficit | fdb-Romanian_Deadlift_from_Deficit | Belum ada | — | EN |
 | Rope Climb | fdb-Rope_Climb | Belum ada | — | EN |
 | Rope Crunch | fdb-Rope_Crunch | Belum ada | — | EN |
-| Rope Straight-Arm Pulldown | ex-rope-straight-pulldown | Belum ada | — | ID, EN |
+| Rope Straight-Arm Pulldown | ex-rope-straight-pulldown | Pratinjau 3D | rope_straight_arm_pd | ID, EN |
 | Rotational Medicine Ball Slam | ex-rot-medball-slam | Belum ada | — | ID, EN |
 | Round The World Shoulder Stretch | fdb-Round_The_World_Shoulder_Stretch | Belum ada | — | EN |
 | Rowing Machine (RowErg) | ex-rowing-mach | Ditinjau visual | rowing_mach | EN |
@@ -814,7 +816,7 @@ Tinjauan visual mencakup cuplikan pose. Akurasi teknik belum divalidasi pelatih.
 | Scissors Jump | fdb-Scissors_Jump | Belum ada | — | EN |
 | Seated Banded Hip Abduction | ex-seated-band-abd | Belum ada | — | ID, EN |
 | Seated Barbell Good Morning | ex-seated-good-morning | Belum ada | — | EN |
-| Seated Barbell Overhead Press | ex-seated-bb-ohp | Belum ada | — | ID, EN |
+| Seated Barbell Overhead Press | ex-seated-bb-ohp | Pratinjau 3D | ohp_seated | ID, EN |
 | Seated Barbell Twist | fdb-Seated_Barbell_Twist | Belum ada | — | EN |
 | Seated Bent-Over One-Arm Dumbbell Triceps Extension | fdb-Seated_Bent-Over_One-Arm_Dumbbell_Triceps_Extension | Belum ada | — | EN |
 | Seated Bent-Over Rear Delt Raise | fdb-Seated_Bent-Over_Rear_Delt_Raise | Belum ada | — | EN |
@@ -822,13 +824,13 @@ Tinjauan visual mencakup cuplikan pose. Akurasi teknik belum divalidasi pelatih.
 | Seated Biceps | fdb-Seated_Biceps | Belum ada | — | EN |
 | Seated Cable Chest Fly | ex-seated-cable-fly | Belum ada | — | ID, EN |
 | Seated Cable Leg Extension | ex-cable-leg-ext | Belum ada | — | ID, EN |
-| Seated Cable Row (V-Bar) | ex-seated-cable-row | Ditinjau visual | seated_row | ID, EN |
+| Seated Cable Row (V-Bar) | ex-seated-cable-row | Pratinjau 3D | seated_row | ID, EN |
 | Seated Cable Shoulder Press | fdb-Seated_Cable_Shoulder_Press | Belum ada | — | EN |
 | Seated Calf Raise (Machine) | ex-seated-calf | Ditinjau visual | calf_seated | ID, EN |
 | Seated Calf Stretch | fdb-Seated_Calf_Stretch | Belum ada | — | EN |
 | Seated Chest Press Machine | ex-chest-press-mach | Ditinjau visual | chest_press_mach | ID, EN |
 | Seated Close-Grip Concentration Barbell Curl | fdb-Seated_Close-Grip_Concentration_Barbell_Curl | Belum ada | — | EN |
-| Seated Dumbbell Bicep Curl | ex-seated-db-curl | Belum ada | — | ID, EN |
+| Seated Dumbbell Bicep Curl | ex-seated-db-curl | Pratinjau 3D | seated_curl | ID, EN |
 | Seated Dumbbell Inner Biceps Curl | fdb-Seated_Dumbbell_Inner_Biceps_Curl | Belum ada | — | EN |
 | Seated Dumbbell Lateral Raise | ex-seated-lat-raise | Belum ada | — | ID, EN |
 | Seated Dumbbell Palms-Down Wrist Curl | fdb-Seated_Dumbbell_Palms-Down_Wrist_Curl | Belum ada | — | EN |
@@ -882,8 +884,8 @@ Tinjauan visual mencakup cuplikan pose. Akurasi teknik belum divalidasi pelatih.
 | Single-Arm Cable Bicep Curl | ex-single-cable-curl | Belum ada | — | ID, EN |
 | Single-Arm Cable Chest Crossover | ex-single-arm-cable-fly | Belum ada | — | ID, EN |
 | Single-Arm Cable Front Raise | ex-single-cable-front-raise | Belum ada | — | ID, EN |
-| Single-Arm Cable Lat Pulldown | ex-single-arm-pulldown | Belum ada | — | ID, EN |
-| Single-Arm Cable Tricep Pushdown | ex-single-tricep-push | Belum ada | — | ID, EN |
+| Single-Arm Cable Lat Pulldown | ex-single-arm-pulldown | Pratinjau 3D | single_arm_pulldown | ID, EN |
+| Single-Arm Cable Tricep Pushdown | ex-single-tricep-push | Pratinjau 3D | single_tricep_pushdown | ID, EN |
 | Single-Arm Dumbbell Bench Press | ex-one-arm-db-bench | Ditinjau visual | single_bench | ID, EN |
 | Single-Arm Dumbbell Overhead Tricep Extension | ex-single-db-oh-ext | Belum ada | — | ID, EN |
 | Single-Arm Dumbbell Preacher Curl | ex-db-preacher-curl | Belum ada | — | ID, EN |
@@ -896,7 +898,7 @@ Tinjauan visual mencakup cuplikan pose. Akurasi teknik belum divalidasi pelatih.
 | Single-Arm Landmine Shoulder Press | ex-landmine-press | Belum ada | — | ID, EN |
 | Single-Arm Linear Jammer | fdb-Single-Arm_Linear_Jammer | Belum ada | — | EN |
 | Single-Arm Machine Bicep Curl | ex-single-mach-curl | Belum ada | — | ID, EN |
-| Single-Arm Machine Lat Pulldown | ex-single-mach-pulldown | Belum ada | — | ID, EN |
+| Single-Arm Machine Lat Pulldown | ex-single-mach-pulldown | Pratinjau 3D | single_machine_pulldown | ID, EN |
 | Single-Arm Overhead Cable Tricep Extension | ex-single-oh-cable-ext | Belum ada | — | ID, EN |
 | Single-Arm Pec Deck Fly | ex-single-pec-deck | Belum ada | — | ID, EN |
 | Single-Arm Push-Up | fdb-Single-Arm_Push-Up | Belum ada | — | EN |
@@ -1067,7 +1069,7 @@ Tinjauan visual mencakup cuplikan pose. Akurasi teknik belum divalidasi pelatih.
 | Treadmill HIIT Sprint | ex-treadmill-sprint | Belum ada | — | ID, EN |
 | Treadmill Run | ex-treadmill | Ditinjau visual | treadmill | EN |
 | Tricep Dip | ex-tricep-dip | Ditinjau visual | dip | ID, EN |
-| Tricep Rope Pushdown | ex-tricep-push | Ditinjau visual | tricep_pushdown | ID, EN |
+| Tricep Rope Pushdown | ex-tricep-push | Pratinjau 3D | tricep_pushdown | ID, EN |
 | Tricep Side Stretch | fdb-Tricep_Side_Stretch | Belum ada | — | EN |
 | Tricep Straight-Bar Pushdown | ex-tricep-bar-push | Ditinjau visual | tricep_pushdown | ID, EN |
 | Tricep V-Bar Pushdown | ex-tricep-vbar-push | Ditinjau visual | tricep_pushdown | ID, EN |
